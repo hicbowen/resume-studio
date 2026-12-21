@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { buildAiOptimizationPrompt, parseAiOptimizationResult } from '../src/resume/ai.ts'
+import { createBlankResume, hasResumeContent } from '../src/resume/model.ts'
+import { arePagesEqual, paginateMeasuredBlocks } from '../src/resume/pagination.ts'
+import { sampleResume } from '../src/resume/sample.ts'
+import { normalizeResumeData, parseResumeImport, serializeResumeDocument } from '../src/resume/storage.ts'
+
+test('normalizeResumeData safely normalizes malformed entry fields and invalid visual settings', () => {
+  const malformed = {
+    profile: { fullName: '张三', email: 12345, avatarDataUrl: 'javascript:alert(1)', showAvatar: true },
+    summary: null,
+    experience: [
+      { id: 'dup', role: '工程师', company: null, highlights: ['重构架构', 999] },
+      { id: 'dup', role: '前端', highlights: 'not-an-array' },
+      'invalid-row',
+    ],
+    projects: [{ id: 'p1', name: '项目A', link: 42, highlights: ['完成上线'] }],
+    education: [{ id: 'e1', school: '某大学', details: 123 }],
+    skills: ['TypeScript', null, 'React'],
+    visibility: { summary: false, experience: 'invalid' },
+    typographyScale: 99,
+    density: 'giant',
+    accentColor: 'red',
+    templateId: 'non-existent',
+  }
+
+  const normalized = normalizeResumeData(malformed)
+  assert.equal(normalized.profile.fullName, '张三')
+  assert.equal(normalized.profile.email, '')
+  assert.equal(normalized.profile.avatarDataUrl, '')
+  assert.equal(normalized.profile.showAvatar, false)
+  assert.equal(normalized.summary, '')
+  assert.equal(normalized.experience.length, 2)
+  assert.notEqual(normalized.experience[0].id, normalized.experience[1].id)
+  assert.deepEqual(normalized.experience[0].highlights, ['重构架构'])
+  assert.deepEqual(normalized.experience[1].highlights, [])
+  assert.equal(normalized.education[0].details, '')
+  assert.deepEqual(normalized.skills, ['TypeScript', 'React'])
+  assert.equal(normalized.visibility.summary, false)
+  assert.equal(normalized.visibility.experience, true)
+  assert.equal(normalized.typographyScale, 3)
+  assert.equal(normalized.density, 'normal')
+  assert.equal(normalized.accentColor, '')
+  assert.equal(normalized.templateId, 'classic')
+})
+
+test('normalizeResumeData accepts valid density and hex accentColor', () => {
+  const normalized = normalizeResumeData({
+    ...sampleResume,
+    density: 'compact',
+    accentColor: '#24745E',
+  })
+  assert.equal(normalized.density, 'compact')
+  assert.equal(normalized.accentColor, '#24745e')
+})
+
+test('serializeResumeDocument and parseResumeImport round-trip cleanly', () => {
+  const json = serializeResumeDocument({ name: '前端简历', data: sampleResume })
+  const imported = parseResumeImport(json, '兜底名称')
+  assert.equal(imported.name, '前端简历')
+  assert.equal(imported.data.profile.fullName, sampleResume.profile.fullName)
+  assert.equal(imported.data.experience.length, sampleResume.experience.length)
+
+  assert.throws(() => parseResumeImport('{"foo":"bar"}'), /有效的简历数据/)
+})
+
+test('hasResumeContent recognizes custom module content as non-empty', () => {
+  const blank = createBlankResume()
+  assert.equal(hasResumeContent(blank), false)
+
+  const withModule = {
+    ...blank,
+    modules: [{ id: 'mod-1', kind: 'award' as const, title: '荣誉奖项', items: [{ id: 'a1', title: '一等奖', subtitle: '', time: '', description: '' }] }],
+    sectionOrder: [...blank.sectionOrder, 'mod-1'],
+  }
+  assert.equal(hasResumeContent(withModule), true)
+})
+
+test('AI prompt strips PII and layout noise, wraps XML boundaries, and includes style directives', () => {
+  const sourceData = {
+    ...sampleResume,
+    density: 'compact' as const,
+    accentColor: '#24745e',
+    templateId: 'data-impact' as const,
+  }
+  const prompt = buildAiOptimizationPrompt(
+    { id: 'doc-1', name: '示例', updatedAt: '2026-01-01T00:00:00Z', data: sourceData },
+    {
+      jobTitle: '高级前端工程师',
+      company: '星辰科技',
+      jobDescription: '熟悉 React、TypeScript 与性能优化',
+      style: 'concise',
+      extraNotes: '重点突出设计系统与跨团队协作',
+    },
+  )
+  assert.ok(!prompt.includes(sourceData.profile.fullName))
+  assert.ok(!prompt.includes(sourceData.profile.email))
+  assert.ok(!prompt.includes(sourceData.profile.phone))
+  assert.ok(!prompt.includes('typographyScale'))
+  assert.ok(!prompt.includes('accentColor'))
+  assert.ok(prompt.includes('<job_description>'))
+  assert.ok(prompt.includes('<candidate_notes>'))
+  assert.ok(prompt.includes('重点突出设计系统与跨团队协作'))
+  assert.ok(prompt.includes('<resume_json>'))
+  assert.ok(prompt.includes('精简控页'))
+  assert.ok(prompt.includes('严禁使用 Markdown'))
+})
+
+test('parseAiOptimizationResult extracts JSON from conversational prose, tolerates null/omitted fields, and detects fact tampering', () => {
+  const sourceData = {
+    ...sampleResume,
+    density: 'compact' as const,
+    accentColor: '#24745e',
+    templateId: 'data-impact' as const,
+  }
+
+  // AI adds conversational preamble/postscript, omits locally-restored fields,
+  // emits null on optional link, and tampers with company name + startDate.
+  const aiResponse = [
+    '好的，我已经根据目标岗位 JD 为你完成了简历优化，以下是符合格式要求的 JSON：',
+    '```json',
+    JSON.stringify({
+      format: 'resume-studio-ai-result',
+      schemaVersion: 1,
+      resume: {
+        profile: { headline: '高级前端工程师' },
+        summary: '优化后的简介',
+        experience: [
+          {
+            ...sourceData.experience[0],
+            company: '被篡改的公司',
+            startDate: '2021.01',
+          },
+          sourceData.experience[1],
+        ],
+        projects: [
+          {
+            ...sourceData.projects[0],
+            link: null,
+          },
+        ],
+        education: sourceData.education,
+        skills: sourceData.skills,
+      },
+      changeSummary: ['个人简介：围绕岗位职责提炼核心经验'],
+      claimsToVerify: ['确认是否具备微前端经验'],
+    }),
+    '```',
+    '希望这份简历能帮到你，祝面试顺利！',
+  ].join('\n')
+
+  const review = parseAiOptimizationResult(aiResponse, sourceData)
+  assert.equal(review.data.profile.fullName, sourceData.profile.fullName)
+  assert.equal(review.data.profile.email, sourceData.profile.email)
+  assert.equal(review.data.profile.headline, '高级前端工程师')
+  assert.equal(review.data.projects[0].link, '')
+  assert.equal(review.data.density, 'compact')
+  assert.equal(review.data.accentColor, '#24745e')
+  assert.equal(review.data.templateId, 'data-impact')
+  assert.deepEqual(review.changeSummary, ['个人简介：围绕岗位职责提炼核心经验'])
+  assert.ok(review.claimsToVerify.some((item) => item.includes('【自动核查提醒】') && item.includes('公司名')))
+  assert.ok(review.claimsToVerify.some((item) => item.includes('【自动核查提醒】') && item.includes('时间')))
+  assert.ok(review.claimsToVerify.includes('确认是否具备微前端经验'))
+
+  assert.throws(() => parseAiOptimizationResult('{"format":"wrong","schemaVersion":1}', sourceData), /格式或版本不正确/)
+})
+
+test('paginateMeasuredBlocks splits across pages and breaks oversized blocks into overflow parts', () => {
+  const blocks = [
+    { key: 'profile', overflowPartCount: 0 },
+    { key: 'exp-1', overflowPartCount: 3 },
+    { key: 'skills', overflowPartCount: 0 },
+  ]
+  const normalHeights = new Map([
+    ['profile', 200],
+    ['exp-1', 1200], // exceeds 900 available height -> split into 3 parts
+    ['skills', 150],
+  ])
+  const partHeights = new Map([
+    ['exp-1::part::0', 400],
+    ['exp-1::part::1', 400],
+    ['exp-1::part::2', 400],
+  ])
+
+  const pages = paginateMeasuredBlocks(blocks, normalHeights, partHeights, 900, 20)
+  assert.deepEqual(pages, [
+    ['profile', 'exp-1::part::0'],
+    ['exp-1::part::1', 'exp-1::part::2'],
+    ['skills'],
+  ])
+  assert.equal(arePagesEqual(pages, [['profile', 'exp-1::part::0'], ['exp-1::part::1', 'exp-1::part::2'], ['skills']]), true)
+  assert.equal(arePagesEqual(pages, [['profile']]), false)
+})

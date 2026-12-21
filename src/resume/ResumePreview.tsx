@@ -1,9 +1,22 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { resumeSectionOrder, type CoreResumeSection, type EducationItem, type ExperienceItem, type ProjectItem, type ResumeData, type ResumeModuleItem, type ResumeTypographyScale, type ResumeTemplateId } from './model'
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import {
+  accentColorPresets,
+  resumeSectionOrder,
+  type CoreResumeSection,
+  type EducationItem,
+  type ExperienceItem,
+  type ProjectItem,
+  type ResumeData,
+  type ResumeDensity,
+  type ResumeModuleItem,
+  type ResumeTemplateId,
+  type ResumeTypographyScale,
+} from './model'
+import { arePagesEqual, paginateMeasuredBlocks } from './pagination'
 import { getResumeTemplate } from './templates'
 import { sampleResume } from './sample'
 
-type Block = { key: string; content: ReactNode; overflowParts?: ReactNode[] }
+type Block = { key: string; sectionId: string; content: ReactNode; overflowParts?: ReactNode[] }
 
 const sectionNames: Record<CoreResumeSection, string> = {
   summary: '个人简介',
@@ -19,6 +32,12 @@ const typographyOptions: Array<{ value: ResumeTypographyScale; label: string }> 
   { value: 3, label: '标准' },
   { value: 4, label: '稍大' },
   { value: 5, label: '更大一点' },
+]
+
+const densityOptions: Array<{ value: ResumeDensity; label: string }> = [
+  { value: 'compact', label: '紧凑' },
+  { value: 'normal', label: '标准' },
+  { value: 'relaxed', label: '舒展' },
 ]
 
 function SectionTitle({ children, ordinal }: { children: ReactNode; ordinal: number }) {
@@ -193,10 +212,11 @@ function appendEntryBlocks<T extends { id: string }>(
   const firstParts = renderOverflowParts(first)
   blocks.push({
     key: `${key}-first`,
+    sectionId: key,
     content: <section className="resume-section-group"><SectionTitle ordinal={ordinal}>{title}</SectionTitle>{renderEntry(first)}</section>,
     overflowParts: [<section className="resume-section-group" key="heading"><SectionTitle ordinal={ordinal}>{title}</SectionTitle>{firstParts[0]}</section>, ...firstParts.slice(1)],
   })
-  rest.forEach((item) => blocks.push({ key: `${key}-${item.id}`, content: renderEntry(item), overflowParts: renderOverflowParts(item) }))
+  rest.forEach((item) => blocks.push({ key: `${key}-${item.id}`, sectionId: key, content: renderEntry(item), overflowParts: renderOverflowParts(item) }))
 }
 
 function buildBlocks(data: ResumeData): Block[] {
@@ -212,6 +232,7 @@ function buildBlocks(data: ResumeData): Block[] {
 
   blocks.push({
     key: 'profile',
+    sectionId: 'profile',
     content: (
       <header className={`resume-header${profile.avatarDataUrl && profile.showAvatar ? ' has-avatar' : ''}`}>
         <div className="resume-header-top">
@@ -243,6 +264,7 @@ function buildBlocks(data: ResumeData): Block[] {
     if (section === 'summary' && data.summary.trim()) {
       blocks.push({
         key: 'summary',
+        sectionId: 'summary',
         content: <section className="resume-section-group"><SectionTitle ordinal={ordinal}>{sectionNames.summary}</SectionTitle><p className="resume-summary">{data.summary}</p></section>,
       })
     }
@@ -258,6 +280,7 @@ function buildBlocks(data: ResumeData): Block[] {
     if (section === 'skills' && data.skills.some((skill) => skill.trim())) {
       blocks.push({
         key: 'skills',
+        sectionId: 'skills',
         content: (
           <section className="resume-section-group">
             <SectionTitle ordinal={ordinal}>{sectionNames.skills}</SectionTitle>
@@ -274,7 +297,15 @@ function buildBlocks(data: ResumeData): Block[] {
   return blocks
 }
 
-function PaginatedBlocks({ blocks, pageKeys }: { blocks: Block[]; pageKeys: string[] }) {
+function PaginatedBlocks({
+  blocks,
+  pageKeys,
+  onSelectSection,
+}: {
+  blocks: Block[]
+  pageKeys: string[]
+  onSelectSection?: (sectionId: string) => void
+}) {
   const byKey = new Map(blocks.map((block) => [block.key, block]))
   return pageKeys.map((key) => {
     const fragmentMarker = '::part::'
@@ -282,40 +313,91 @@ function PaginatedBlocks({ blocks, pageKeys }: { blocks: Block[]; pageKeys: stri
     const blockKey = partIndex >= 0 ? key.slice(0, key.lastIndexOf(fragmentMarker)) : key
     const block = byKey.get(blockKey)
     const content = partIndex >= 0 ? block?.overflowParts?.[partIndex] : block?.content
-    return block && content ? <div className="resume-block" data-block-key={key} key={key}>{content}</div> : null
+    if (!block || !content) return null
+    return (
+      <div
+        className="resume-block"
+        data-block-key={key}
+        data-section-id={onSelectSection ? block.sectionId : undefined}
+        key={key}
+        onClick={onSelectSection ? () => {
+          if (window.getSelection()?.toString()) return
+          onSelectSection(block.sectionId)
+        } : undefined}
+        title={onSelectSection ? '点击跳转到左侧对应编辑区' : undefined}
+      >
+        {content}
+      </div>
+    )
   })
 }
 
 // Thumbnails share the real sheet markup and styles, so the gallery cannot drift
-// from the exported resume. Use fictional sample content rather than private data.
-const thumbnailBlocks = buildBlocks(sampleResume)
+// from the exported resume. Build metric-emphasized blocks specifically for data-impact.
+const defaultThumbnailBlocks = buildBlocks(sampleResume)
+const metricThumbnailBlocks = buildBlocks({ ...sampleResume, templateId: 'data-impact' })
+
 export function ResumeTemplateThumbnail({ templateId }: { templateId: ResumeTemplateId }) {
+  const blocks = templateId === 'data-impact' ? metricThumbnailBlocks : defaultThumbnailBlocks
   return (
     <div className="resume-page template-preview-sheet" data-template-id={templateId}>
       <div className="page-content">
-        {thumbnailBlocks.map((block) => <div className="resume-block" key={block.key}>{block.content}</div>)}
+        {blocks.map((block) => <div className="resume-block" key={block.key}>{block.content}</div>)}
       </div>
     </div>
   )
 }
 
-export default function ResumePreview({ data, onTypographyScaleChange, onOpenThemePicker }: { data: ResumeData; onTypographyScaleChange: (scale: ResumeTypographyScale) => void; onOpenThemePicker: () => void }) {
-  const blocks = useMemo(() => buildBlocks(data), [data])
+export default function ResumePreview({
+  data,
+  onTypographyScaleChange,
+  onDensityChange,
+  onAccentColorChange,
+  onOpenThemePicker,
+  onSelectSection,
+}: {
+  data: ResumeData
+  onTypographyScaleChange: (scale: ResumeTypographyScale) => void
+  onDensityChange: (density: ResumeDensity) => void
+  onAccentColorChange: (color: string) => void
+  onOpenThemePicker: () => void
+  onSelectSection?: (sectionId: string) => void
+}) {
+  const deferredData = useDeferredValue(data)
+  const blocks = useMemo(() => buildBlocks(deferredData), [deferredData])
   const typographyScale = data.typographyScale ?? 3
+  const density = data.density ?? 'normal'
+  const accentColor = data.accentColor ?? ''
   const fontScaleFactors = [1.02, 1.06, 1.1, 1.14, 1.18]
   const [pages, setPages] = useState<string[][]>(() => [blocks.map((block) => block.key)])
   const measurementContentRef = useRef<HTMLDivElement>(null)
   const measurementPageRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const accentMenuRef = useRef<HTMLDivElement>(null)
+  const [accentMenuOpen, setAccentMenuOpen] = useState(false)
   const [fitScale, setFitScale] = useState(0.76)
   const [manualScale, setManualScale] = useState<number | null>(null)
   const scale = manualScale ?? fitScale
 
+  useEffect(() => {
+    if (!accentMenuOpen) return
+    const closeOnPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !accentMenuRef.current?.contains(event.target)) setAccentMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccentMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnPointerDown)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointerDown)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accentMenuOpen])
+
   useLayoutEffect(() => {
     const content = measurementContentRef.current
     if (!content) return
-    // Mobile editor view hides this subtree. Measure again when it becomes visible,
-    // and after font metrics change, instead of paginating zero-height blocks.
     const paginate = () => {
       const availableHeight = content.getBoundingClientRect().height
       if (availableHeight <= 0) return
@@ -324,30 +406,13 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
         .map((element) => [element.dataset.measureKey ?? '', element.getBoundingClientRect().height] as const))
       const partHeights = new Map(Array.from(content.querySelectorAll<HTMLElement>('[data-fragment-key]'))
         .map((element) => [element.dataset.fragmentKey ?? '', element.getBoundingClientRect().height] as const))
-      const measurements = blocks.flatMap((block) => {
-        const normalHeight = normalHeights.get(block.key) ?? 0
-        if (normalHeight <= availableHeight || !block.overflowParts?.length) return [[block.key, normalHeight] as const]
-        return block.overflowParts.map((_, index) => {
-          const key = `${block.key}::part::${index}`
-          return [key, partHeights.get(key) ?? 0] as const
-        })
-      })
-      const nextPages: string[][] = []
-      let page: string[] = []
-      let used = 0
 
-      measurements.forEach(([key, height]) => {
-        const addition = (page.length ? gap : 0) + height
-        if (page.length && used + addition > availableHeight) {
-          nextPages.push(page)
-          page = []
-          used = 0
-        }
-        page.push(key)
-        used += (page.length > 1 ? gap : 0) + height
-      })
-      if (page.length || nextPages.length === 0) nextPages.push(page)
-      setPages((current) => JSON.stringify(current) === JSON.stringify(nextPages) ? current : nextPages)
+      const blockSpecs = blocks.map((block) => ({
+        key: block.key,
+        overflowPartCount: block.overflowParts?.length ?? 0,
+      }))
+      const nextPages = paginateMeasuredBlocks(blockSpecs, normalHeights, partHeights, availableHeight, gap)
+      setPages((current) => arePagesEqual(current, nextPages) ? current : nextPages)
     }
     paginate()
     const observer = new ResizeObserver(paginate)
@@ -356,7 +421,7 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
     let disposed = false
     document.fonts.ready.then(() => { if (!disposed) paginate() })
     return () => { disposed = true; observer.disconnect() }
-  }, [blocks, typographyScale, data.templateId])
+  }, [blocks, typographyScale, density, deferredData.templateId])
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
@@ -364,6 +429,7 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
     if (!viewport || !page) return
     const resizeObserver = new ResizeObserver(() => {
       const pageWidth = page.getBoundingClientRect().width
+      if (pageWidth <= 0) return
       const styles = window.getComputedStyle(viewport)
       const horizontalPadding = Number.parseFloat(styles.paddingLeft) + Number.parseFloat(styles.paddingRight)
       const availableWidth = Math.max(200, viewport.clientWidth - horizontalPadding - 8)
@@ -374,7 +440,10 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
   }, [])
 
   const scaleStyle = { '--page-scale': scale } as CSSProperties
-  const typographyStyle = { '--resume-base-font-size': `${11.5 * fontScaleFactors[typographyScale - 1]}px` } as CSSProperties
+  const pageStyle = {
+    '--resume-base-font-size': `${11.5 * fontScaleFactors[typographyScale - 1]}px`,
+    ...(accentColor ? { '--resume-accent-override': accentColor } : {}),
+  } as CSSProperties
   const existingKeys = new Set(blocks.flatMap((block) => [block.key, ...(block.overflowParts ?? []).map((_, index) => `${block.key}::part::${index}`)]))
 
   return (
@@ -386,9 +455,58 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
             <span className="template-picker-name">{getResumeTemplate(data.templateId).name}</span>
             <svg className="template-picker-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>
           </button>
+          <div className="accent-picker" ref={accentMenuRef}>
+            <button
+              type="button"
+              className="accent-picker-trigger"
+              aria-haspopup="true"
+              aria-expanded={accentMenuOpen}
+              aria-label="自定义主题强调色"
+              title="自定义主题强调色"
+              onClick={() => setAccentMenuOpen((open) => !open)}
+            >
+              <span
+                className={`accent-swatch-dot${accentColor ? '' : ' is-default'}`}
+                style={accentColor ? { background: accentColor } : undefined}
+              />
+              <span>配色</span>
+            </button>
+            {accentMenuOpen && (
+              <div className="accent-picker-popover" role="group" aria-label="主题强调色预设">
+                <div className="accent-swatch-grid">
+                  {accentColorPresets.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      className={`accent-swatch-option${accentColor === preset.value ? ' is-selected' : ''}`}
+                      title={preset.label}
+                      aria-label={preset.label}
+                      aria-pressed={accentColor === preset.value}
+                      onClick={() => { onAccentColorChange(preset.value); setAccentMenuOpen(false) }}
+                    >
+                      <span
+                        className={`accent-swatch-circle${preset.value ? '' : ' is-default'}`}
+                        style={preset.value ? { background: preset.value } : undefined}
+                      />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <label className="accent-custom-row">
+                  <span>自定义色值</span>
+                  <input
+                    type="color"
+                    aria-label="选择自定义强调色"
+                    value={accentColor || '#315e9c'}
+                    onChange={(event) => onAccentColorChange(event.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+          </div>
           <span className="context-separator" />
           <span className="preview-page-meta" aria-label={`A4 纵向，${pages.length} 页`}>
-            <span>A4 纵向</span><span className="preview-page-meta-dot" aria-hidden="true">·</span><span className="preview-page-count">{pages.length} 页</span>
+            <span>A4</span><span className="preview-page-meta-dot" aria-hidden="true">·</span><span className="preview-page-count">{pages.length} 页</span>
           </span>
         </div>
         <div className="preview-toolbar-actions">
@@ -401,6 +519,17 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
               onChange={(event) => onTypographyScaleChange(Number(event.target.value) as ResumeTypographyScale)}
             >
               {typographyOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+          <div className="typography-controls" role="group" aria-label="排版间距">
+            <label htmlFor="resume-density">间距</label>
+            <select
+              id="resume-density"
+              aria-label="排版间距"
+              value={density}
+              onChange={(event) => onDensityChange(event.target.value as ResumeDensity)}
+            >
+              {densityOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </div>
           <span className="preview-control-separator" aria-hidden="true" />
@@ -419,9 +548,15 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
         <div className="preview-pages" id="print-area">
           {pages.map((keys, index) => (
             <div className="page-slot" style={scaleStyle} key={`page-${index}`}>
-              <article className="resume-page" data-template-id={data.templateId} style={typographyStyle}>
+              <article
+                className="resume-page"
+                data-template-id={deferredData.templateId}
+                data-density={density}
+                data-custom-accent={accentColor ? 'true' : undefined}
+                style={pageStyle}
+              >
                 <div className="page-content">
-                  <PaginatedBlocks blocks={blocks} pageKeys={keys.filter((key) => existingKeys.has(key))} />
+                  <PaginatedBlocks blocks={blocks} pageKeys={keys.filter((key) => existingKeys.has(key))} onSelectSection={onSelectSection} />
                 </div>
                 {pages.length > 1 && (
                   <footer className="resume-page-footer" aria-label={`第 ${index + 1} 页，共 ${pages.length} 页`}>
@@ -435,7 +570,14 @@ export default function ResumePreview({ data, onTypographyScaleChange, onOpenThe
       </div>
 
       <div className="measurement-stage" aria-hidden="true">
-        <div className="resume-page" data-template-id={data.templateId} ref={measurementPageRef} style={typographyStyle}>
+        <div
+          className="resume-page"
+          data-template-id={deferredData.templateId}
+          data-density={density}
+          data-custom-accent={accentColor ? 'true' : undefined}
+          ref={measurementPageRef}
+          style={pageStyle}
+        >
           <div className="page-content" ref={measurementContentRef}>
             {blocks.map((block) => <div className="resume-block" data-measure-key={block.key} key={block.key}>{block.content}</div>)}
             <div className="measure-overflow-options">

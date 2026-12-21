@@ -1,4 +1,4 @@
-import { resumeSectionOrder, type ResumeData } from './model'
+import { resumeSectionOrder, type ResumeData } from './model.ts'
 
 export const sampleResume: ResumeData = {
   profile: {
@@ -76,5 +76,7 @@ export const sampleResume: ResumeData = {
   },
   sectionOrder: [...resumeSectionOrder],
   typographyScale: 3,
+  density: 'normal',
+  accentColor: '',
   templateId: 'classic',
 }

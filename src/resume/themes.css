@@ -211,3 +211,46 @@
 .resume-page[data-template-id='data-impact'] .resume-metric { padding: 0 2px; color: var(--resume-accent); background: var(--resume-soft); font-weight: 750; font-variant-numeric: tabular-nums; }
 .resume-page[data-template-id='data-impact'] .resume-skill-list { gap: 5px 13px; }
 .resume-page[data-template-id='data-impact'] .resume-skill-list span { min-height: 0; padding: 2px 0 3px; border: 0; border-bottom: 1px solid var(--resume-rule); border-radius: 0; background: transparent; }
+
+/* Density presets to help fit content comfortably onto 1–2 pages. */
+.resume-page[data-density='compact'] { --resume-page-gap: 11px; }
+.resume-page[data-density='compact'] .page-content { inset: 11mm 12mm 14mm; }
+.resume-page[data-density='compact'] .resume-header { padding-bottom: 12px; }
+.resume-page[data-density='compact'] .resume-header-info { gap: 8px; }
+.resume-page[data-density='compact'] .resume-section-group { gap: 7px; }
+.resume-page[data-density='compact'] .resume-entry { gap: 3px; }
+.resume-page[data-density='compact'] .resume-highlights { gap: 2px; line-height: 1.5; }
+.resume-page[data-density='compact'] .resume-summary { line-height: 1.56; }
+.resume-page[data-density='compact'] .resume-entry-details { line-height: 1.5; }
+.resume-page[data-density='compact'] .resume-page-footer { right: 12mm; bottom: 7mm; left: 12mm; }
+
+.resume-page[data-density='relaxed'] { --resume-page-gap: 22px; }
+.resume-page[data-density='relaxed'] .page-content { inset: 16mm 15mm 20mm; }
+.resume-page[data-density='relaxed'] .resume-section-group { gap: 13px; }
+.resume-page[data-density='relaxed'] .resume-highlights { gap: 6px; line-height: 1.72; }
+.resume-page[data-density='relaxed'] .resume-summary { line-height: 1.8; }
+
+/* Optional custom accent override harmonized across all themes. */
+.resume-page[data-template-id][data-custom-accent='true'] {
+  --resume-accent: var(--resume-accent-override);
+  --resume-soft: color-mix(in srgb, var(--resume-accent-override) 10%, #ffffff);
+  --resume-rule: color-mix(in srgb, var(--resume-accent-override) 35%, #ffffff);
+}
+
+/* Interactive preview jump affordance (screen only). */
+.preview-pages .resume-block[data-section-id] {
+  border-radius: 4px;
+  cursor: pointer;
+  transition: outline-color .14s ease, background-color .14s ease;
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+}
+.preview-pages .resume-block[data-section-id]:hover {
+  outline-color: rgba(82, 108, 232, .26);
+}
+@media print {
+  .preview-pages .resume-block[data-section-id] {
+    outline: none !important;
+    cursor: default;
+  }
+}

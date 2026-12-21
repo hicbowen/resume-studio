@@ -1,8 +1,29 @@
 export type CoreResumeSection = 'summary' | 'experience' | 'projects' | 'education' | 'skills'
 export type ResumeTypographyScale = 1 | 2 | 3 | 4 | 5
+export const resumeDensities = ['compact', 'normal', 'relaxed'] as const
+export type ResumeDensity = (typeof resumeDensities)[number]
 export const resumeTemplateIds = ['classic', 'gray-band', 'editorial', 'navy-ribbon', 'blue-dotted', 'ice-band', 'emerald-line', 'ledger', 'swiss-grid', 'executive-signature', 'data-impact'] as const
 export type ResumeTemplateId = (typeof resumeTemplateIds)[number]
 export const resumeSectionOrder: CoreResumeSection[] = ['summary', 'experience', 'projects', 'education', 'skills']
+
+export const coreSectionTitles: Record<CoreResumeSection, string> = {
+  summary: '个人简介',
+  experience: '工作经历',
+  projects: '项目经历',
+  education: '教育背景',
+  skills: '专业技能',
+}
+
+export const accentColorPresets = [
+  { value: '', label: '主题默认' },
+  { value: '#315e9c', label: '经典蓝' },
+  { value: '#294763', label: '深海蓝' },
+  { value: '#24745e', label: '松青绿' },
+  { value: '#126879', label: '黛青色' },
+  { value: '#927443', label: '暖铜金' },
+  { value: '#b9362b', label: '朱砂红' },
+  { value: '#4a515b', label: '石墨灰' },
+] as const
 
 export const optionalResumeModuleCatalog = [
   { kind: 'competition', title: '竞赛经历', description: '竞赛名称、获奖情况与个人贡献', group: '经历与活动' },
@@ -81,6 +102,8 @@ export type ResumeData = {
   visibility: Record<string, boolean>
   sectionOrder: string[]
   typographyScale: ResumeTypographyScale
+  density: ResumeDensity
+  accentColor: string
   templateId: ResumeTemplateId
 }
 
@@ -98,6 +121,24 @@ export type ResumeWorkspace = {
 
 export function createId() {
   return globalThis.crypto?.randomUUID?.() ?? `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+}
+
+export function cloneResumeData(data: ResumeData): ResumeData {
+  if (typeof globalThis.structuredClone === 'function') {
+    return globalThis.structuredClone(data)
+  }
+  return JSON.parse(JSON.stringify(data)) as ResumeData
+}
+
+export function hasResumeContent(data: ResumeData): boolean {
+  return Object.values(data.profile).some((value) => typeof value === 'string' && Boolean(value.trim()))
+    || Boolean(data.summary.trim())
+    || data.experience.length > 0
+    || data.projects.length > 0
+    || data.education.length > 0
+    || data.skills.some((skill) => Boolean(skill.trim()))
+    || data.modules.some((module) => data.sectionOrder.includes(module.id) && module.items.some((item) =>
+      Boolean(item.title.trim() || item.subtitle.trim() || item.time.trim() || item.description.trim())))
 }
 
 export function createBlankResume(): ResumeData {
@@ -127,6 +168,8 @@ export function createBlankResume(): ResumeData {
     },
     sectionOrder: [...resumeSectionOrder],
     typographyScale: 3,
+    density: 'normal',
+    accentColor: '',
     templateId: 'classic',
   }
 }
