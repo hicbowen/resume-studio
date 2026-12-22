@@ -21,11 +21,25 @@ import {
 import { sampleResume } from './sample.ts'
 
 export const STORAGE_KEY = 'resume-studio.workspace.v1'
+export const WORKSPACE_BACKUP_FORMAT = 'resume-studio-workspace-backup'
+const ASSET_REF_PREFIX = 'asset:'
+const VALID_AVATAR_DATA_URL_RE = /^data:image\/(?:jpeg|png|webp);base64,[a-z\d+/]+=*$/i
+const MAX_AVATAR_DATA_URL_LENGTH = 900_000
 
 export type ResumeImportPayload = {
   name: string
   data: ResumeData
 }
+
+export type WorkspaceBackupDocument = {
+  name: string
+  updatedAt: string
+  data: ResumeData
+}
+
+export type ParsedResumeImport =
+  | { kind: 'single'; document: ResumeImportPayload }
+  | { kind: 'workspace'; documents: WorkspaceBackupDocument[]; activeIndex: number }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -48,6 +62,71 @@ function isWorkspace(value: unknown): value is ResumeWorkspace {
   return Array.isArray(value.documents) && typeof value.activeId === 'string'
 }
 
+function isValidAvatarDataUrl(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_AVATAR_DATA_URL_LENGTH && VALID_AVATAR_DATA_URL_RE.test(value)
+}
+
+function hashAvatarDataUrl(value: string): string {
+  // Dual 32-bit FNV-1a hash + length keeps storage serialization synchronous (safe in pagehide).
+  let h1 = 0x811c9dc5
+  let h2 = 0x01000193
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    h1 ^= code
+    h1 = Math.imul(h1, 0x01000193)
+    h2 ^= code + (i & 0xff)
+    h2 = Math.imul(h2, 0x01000193)
+  }
+  return `img_${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}_${value.length.toString(36)}`
+}
+
+function deduplicateWorkspaceForStorage(workspace: ResumeWorkspace) {
+  const assets: Record<string, string> = {}
+  const documents = workspace.documents.map((document) => {
+    const rawAvatar = document.data.profile.avatarDataUrl
+    if (!isValidAvatarDataUrl(rawAvatar)) return document
+
+    const baseId = hashAvatarDataUrl(rawAvatar)
+    let assetId = baseId
+    let suffix = 2
+    while (assetId in assets && assets[assetId] !== rawAvatar) {
+      assetId = `${baseId}_${suffix}`
+      suffix += 1
+    }
+    assets[assetId] = rawAvatar
+
+    return {
+      ...document,
+      data: {
+        ...document.data,
+        profile: {
+          ...document.data.profile,
+          avatarDataUrl: `${ASSET_REF_PREFIX}${assetId}`,
+        },
+      },
+    }
+  })
+
+  return Object.keys(assets).length > 0
+    ? { activeId: workspace.activeId, assets, documents }
+    : { activeId: workspace.activeId, documents }
+}
+
+function resolveDocumentAvatarAsset(rawData: unknown, assets?: Record<string, unknown>): unknown {
+  if (!isRecord(rawData) || !isRecord(rawData.profile)) return rawData
+  const avatar = rawData.profile.avatarDataUrl
+  if (typeof avatar !== 'string' || !avatar.startsWith(ASSET_REF_PREFIX)) return rawData
+  const assetId = avatar.slice(ASSET_REF_PREFIX.length)
+  const resolved = assets && isValidAvatarDataUrl(assets[assetId]) ? assets[assetId] : ''
+  return {
+    ...rawData,
+    profile: {
+      ...rawData.profile,
+      avatarDataUrl: resolved,
+    },
+  }
+}
+
 export function createDocument(name: string, data = createBlankResume()): ResumeDocument {
   return { id: createId(), name, updatedAt: new Date().toISOString(), data }
 }
@@ -55,13 +134,16 @@ export function createDocument(name: string, data = createBlankResume()): Resume
 export function parseWorkspaceRaw(raw: string): ResumeWorkspace | null {
   const parsed: unknown = JSON.parse(raw)
   if (!isWorkspace(parsed) || parsed.documents.length === 0) return null
+  const assets = isRecord((parsed as Record<string, unknown>).assets)
+    ? (parsed as Record<string, unknown>).assets as Record<string, unknown>
+    : undefined
   if (!parsed.documents.every((document) => isRecord(document) && typeof document.id === 'string' && typeof document.name === 'string' && isResumeData(document.data))) {
     return null
   }
   const documents = parsed.documents.map((document) => ({
     ...document,
     updatedAt: typeof document.updatedAt === 'string' && !Number.isNaN(Date.parse(document.updatedAt)) ? document.updatedAt : '',
-    data: normalizeResumeData(document.data),
+    data: normalizeResumeData(resolveDocumentAvatarAsset(document.data, assets)),
   }))
   const activeId = documents.some((document) => document.id === parsed.activeId)
     ? parsed.activeId
@@ -85,7 +167,7 @@ export function loadWorkspace(): ResumeWorkspace {
 }
 
 export function saveWorkspace(workspace: ResumeWorkspace) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(workspace))
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(deduplicateWorkspaceForStorage(workspace)))
 }
 
 export function isResumeData(value: unknown): value is ResumeDocument['data'] {
@@ -205,9 +287,7 @@ export function normalizeResumeData(value: unknown): ResumeData {
     ? savedTemplateId as ResumeTemplateId
     : defaults.templateId
   const rawAvatar = asString(rawProfile.avatarDataUrl)
-  const avatarDataUrl = rawAvatar.length <= 900_000 && /^data:image\/(?:jpeg|png|webp);base64,[a-z\d+/]+=*$/i.test(rawAvatar)
-    ? rawAvatar
-    : ''
+  const avatarDataUrl = isValidAvatarDataUrl(rawAvatar) ? rawAvatar : ''
   const showAvatar = Boolean(avatarDataUrl) && (typeof rawProfile.showAvatar === 'boolean' ? rawProfile.showAvatar : true)
   const rawVisibility = isRecord(candidate.visibility) ? candidate.visibility : {}
   const visibility: Record<string, boolean> = { ...defaults.visibility }
@@ -248,10 +328,57 @@ export function serializeResumeDocument(document: Pick<ResumeDocument, 'name' | 
   return JSON.stringify({ schemaVersion: 1, name: document.name, data: document.data }, null, 2)
 }
 
+export function serializeWorkspaceBackup(workspace: ResumeWorkspace): string {
+  const deduplicated = deduplicateWorkspaceForStorage(workspace)
+  return JSON.stringify({
+    format: WORKSPACE_BACKUP_FORMAT,
+    schemaVersion: 1,
+    exportedAt: new Date().toISOString(),
+    ...deduplicated,
+  }, null, 2)
+}
+
 export function parseResumeImport(raw: string, fallbackName = '导入的简历'): ResumeImportPayload {
   const parsed: unknown = JSON.parse(raw)
   const candidate = isRecord(parsed) && 'data' in parsed ? parsed.data : parsed
   if (!isResumeData(candidate)) throw new Error('JSON 中没有有效的简历数据。')
   const sourceName = isRecord(parsed) && typeof parsed.name === 'string' ? parsed.name.trim() : ''
   return { name: sourceName || fallbackName, data: normalizeResumeData(candidate) }
+}
+
+export function parseAnyResumeImport(raw: string, fallbackName = '导入的简历'): ParsedResumeImport {
+  const parsed: unknown = JSON.parse(raw)
+  if (isRecord(parsed) && Array.isArray(parsed.documents)) {
+    const rawDocs = parsed.documents
+    if (rawDocs.length === 0) throw new Error('备份文件中没有包含任何简历。')
+    const assets = isRecord(parsed.assets) ? parsed.assets : undefined
+    const validDocs: Array<{ sourceId: string; name: string; updatedAt: string; data: ResumeData }> = []
+    for (const item of rawDocs) {
+      if (!isRecord(item) || !isResumeData(item.data)) {
+        throw new Error('备份文件中存在格式无效的简历条目。')
+      }
+      const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 60) : '未命名简历'
+      const updatedAt = typeof item.updatedAt === 'string' && !Number.isNaN(Date.parse(item.updatedAt))
+        ? item.updatedAt
+        : new Date().toISOString()
+      validDocs.push({
+        sourceId: typeof item.id === 'string' ? item.id : '',
+        name,
+        updatedAt,
+        data: normalizeResumeData(resolveDocumentAvatarAsset(item.data, assets)),
+      })
+    }
+    const activeId = typeof parsed.activeId === 'string' ? parsed.activeId : ''
+    const matchedIndex = activeId ? validDocs.findIndex((doc) => doc.sourceId === activeId) : -1
+    return {
+      kind: 'workspace',
+      documents: validDocs.map(({ name, updatedAt, data }) => ({ name, updatedAt, data })),
+      activeIndex: matchedIndex >= 0 ? matchedIndex : 0,
+    }
+  }
+
+  return {
+    kind: 'single',
+    document: parseResumeImport(raw, fallbackName),
+  }
 }

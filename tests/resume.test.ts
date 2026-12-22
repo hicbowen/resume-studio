@@ -4,7 +4,14 @@ import { buildAiOptimizationPrompt, parseAiOptimizationResult } from '../src/res
 import { createBlankResume, hasResumeContent } from '../src/resume/model.ts'
 import { arePagesEqual, paginateMeasuredBlocks } from '../src/resume/pagination.ts'
 import { sampleResume } from '../src/resume/sample.ts'
-import { normalizeResumeData, parseResumeImport, serializeResumeDocument } from '../src/resume/storage.ts'
+import {
+  normalizeResumeData,
+  parseAnyResumeImport,
+  parseResumeImport,
+  parseWorkspaceRaw,
+  serializeResumeDocument,
+  serializeWorkspaceBackup,
+} from '../src/resume/storage.ts'
 
 test('normalizeResumeData safely normalizes malformed entry fields and invalid visual settings', () => {
   const malformed = {
@@ -63,6 +70,77 @@ test('serializeResumeDocument and parseResumeImport round-trip cleanly', () => {
   assert.equal(imported.data.experience.length, sampleResume.experience.length)
 
   assert.throws(() => parseResumeImport('{"foo":"bar"}'), /有效的简历数据/)
+})
+
+test('serializeWorkspaceBackup and parseAnyResumeImport distinguish single vs full workspace backups', () => {
+  const doc1 = { id: 'doc-1', name: '简历 A', updatedAt: '2026-12-20T10:00:00.000Z', data: sampleResume }
+  const doc2 = { id: 'doc-2', name: '简历 B', updatedAt: '2026-12-22T10:00:00.000Z', data: { ...sampleResume, templateId: 'editorial' as const } }
+  const backupJson = serializeWorkspaceBackup({ documents: [doc1, doc2], activeId: 'doc-2' })
+
+  const parsedBackup = parseAnyResumeImport(backupJson)
+  assert.equal(parsedBackup.kind, 'workspace')
+  if (parsedBackup.kind === 'workspace') {
+    assert.equal(parsedBackup.documents.length, 2)
+    assert.equal(parsedBackup.activeIndex, 1)
+    assert.equal(parsedBackup.documents[0].name, '简历 A')
+    assert.equal(parsedBackup.documents[1].data.templateId, 'editorial')
+  }
+
+  const singleJson = serializeResumeDocument({ name: '单份简历', data: sampleResume })
+  const parsedSingle = parseAnyResumeImport(singleJson)
+  assert.equal(parsedSingle.kind, 'single')
+  if (parsedSingle.kind === 'single') {
+    assert.equal(parsedSingle.document.name, '单份简历')
+  }
+
+  assert.throws(() => parseAnyResumeImport('{"documents":[]}'), /没有包含任何简历/)
+})
+
+test('workspace backup and storage deduplicate identical avatars and transparently restore them', () => {
+  const sharedAvatar = `data:image/jpeg;base64,${'QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo'.repeat(20)}=`
+  const otherAvatar = `data:image/png;base64,${'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQ='}`
+  const doc1 = {
+    id: 'doc-1',
+    name: '简历 1',
+    updatedAt: '2026-12-20T10:00:00.000Z',
+    data: { ...sampleResume, profile: { ...sampleResume.profile, avatarDataUrl: sharedAvatar, showAvatar: true } },
+  }
+  const doc2 = {
+    id: 'doc-2',
+    name: '简历 2（副本）',
+    updatedAt: '2026-12-21T10:00:00.000Z',
+    data: { ...sampleResume, profile: { ...sampleResume.profile, avatarDataUrl: sharedAvatar, showAvatar: true } },
+  }
+  const doc3 = {
+    id: 'doc-3',
+    name: '简历 3（另一张头像）',
+    updatedAt: '2026-12-22T10:00:00.000Z',
+    data: { ...sampleResume, profile: { ...sampleResume.profile, avatarDataUrl: otherAvatar, showAvatar: true } },
+  }
+
+  const backupJson = serializeWorkspaceBackup({ documents: [doc1, doc2, doc3], activeId: 'doc-2' })
+  // Shared avatar must appear only once in serialized JSON even though 2 resumes reference it.
+  assert.equal(backupJson.split(sharedAvatar).length - 1, 1)
+  assert.equal(backupJson.split(otherAvatar).length - 1, 1)
+
+  const parsedBackup = parseAnyResumeImport(backupJson)
+  assert.equal(parsedBackup.kind, 'workspace')
+  if (parsedBackup.kind === 'workspace') {
+    assert.equal(parsedBackup.documents[0].data.profile.avatarDataUrl, sharedAvatar)
+    assert.equal(parsedBackup.documents[1].data.profile.avatarDataUrl, sharedAvatar)
+    assert.equal(parsedBackup.documents[2].data.profile.avatarDataUrl, otherAvatar)
+    assert.equal(parsedBackup.documents[0].data.profile.showAvatar, true)
+  }
+
+  // parseWorkspaceRaw also restores deduplicated workspace records seamlessly.
+  const restoredWorkspace = parseWorkspaceRaw(backupJson)
+  assert.ok(restoredWorkspace)
+  assert.equal(restoredWorkspace.documents[0].data.profile.avatarDataUrl, sharedAvatar)
+  assert.equal(restoredWorkspace.documents[1].data.profile.avatarDataUrl, sharedAvatar)
+
+  // Single-resume export keeps the avatar inline so it stays self-contained.
+  const singleJson = serializeResumeDocument(doc1)
+  assert.ok(singleJson.includes(sharedAvatar))
 })
 
 test('hasResumeContent recognizes custom module content as non-empty', () => {

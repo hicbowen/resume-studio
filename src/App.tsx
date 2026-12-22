@@ -3,6 +3,7 @@ import { ConfirmDialog } from './components/ConfirmDialog'
 import { EditorSidebar } from './components/EditorSidebar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/Icon'
+import { Modal } from './components/Modal'
 import { useWorkspace } from './hooks/useWorkspace'
 import ResumePreview from './resume/ResumePreview'
 import {
@@ -20,7 +21,14 @@ import {
   type ResumeTemplateId,
   type ResumeTypographyScale,
 } from './resume/model'
-import { createDocument, parseResumeImport, serializeResumeDocument, type ResumeImportPayload } from './resume/storage'
+import {
+  createDocument,
+  parseAnyResumeImport,
+  serializeResumeDocument,
+  serializeWorkspaceBackup,
+  type ParsedResumeImport,
+  type WorkspaceBackupDocument,
+} from './resume/storage'
 import './App.css'
 import './resume/themes.css'
 
@@ -94,13 +102,14 @@ function AppContent() {
   const [clipboardImportOpen, setClipboardImportOpen] = useState(false)
   const [importExportOpen, setImportExportOpen] = useState(false)
   const [pendingDeleteDoc, setPendingDeleteDoc] = useState<ResumeDocument | null>(null)
+  const [pendingWorkspaceImport, setPendingWorkspaceImport] = useState<{ documents: WorkspaceBackupDocument[]; activeIndex: number } | null>(null)
 
   const importInputRef = useRef<HTMLInputElement>(null)
   const importExportRef = useRef<HTMLDivElement>(null)
   const importExportTriggerRef = useRef<HTMLButtonElement>(null)
   const pendingFocusSectionRef = useRef<string | null>(null)
 
-  const anyModalOpen = documentManagerOpen || themePickerOpen || sectionOrderOpen || modulePickerOpen || aiWizardOpen || clipboardImportOpen || Boolean(pendingDeleteDoc)
+  const anyModalOpen = documentManagerOpen || themePickerOpen || sectionOrderOpen || modulePickerOpen || aiWizardOpen || clipboardImportOpen || Boolean(pendingDeleteDoc) || Boolean(pendingWorkspaceImport)
 
   useEffect(() => {
     if (!notice) return
@@ -310,7 +319,20 @@ function AppContent() {
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     setImportExportOpen(false)
-    setNotice('已导出简历 JSON。')
+    setNotice('已导出当前简历 JSON。')
+  }
+
+  function exportWorkspaceBackup() {
+    const now = new Date()
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const content = serializeWorkspaceBackup(workspace)
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `纸间简历-全部备份-${date}.json`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    setNotice(`已导出全部简历备份（共 ${workspace.documents.length} 份）。`)
   }
 
   async function copyResumeJson() {
@@ -318,20 +340,49 @@ function AppContent() {
     try {
       await navigator.clipboard.writeText(serializeResumeDocument(activeDocument))
       setImportExportOpen(false)
-      setNotice('简历 JSON 已复制到剪切板。')
+      setNotice('当前简历 JSON 已复制到剪切板。')
     } catch {
       setNotice('复制失败，请检查剪切板权限，或改为导出 JSON 文件。')
     }
   }
 
+  function handleParsedImport(parsed: ParsedResumeImport, source: 'file' | 'clipboard') {
+    if (parsed.kind === 'single') {
+      const imported = createDocument(parsed.document.name, parsed.document.data)
+      setWorkspace((current) => ({ documents: [...current.documents, imported], activeId: imported.id }))
+      setDocumentManagerOpen(false)
+      setNotice(source === 'clipboard' ? '已将剪切板中的简历导入为新简历。' : '简历已导入。')
+      return
+    }
+    setPendingWorkspaceImport({ documents: parsed.documents, activeIndex: parsed.activeIndex })
+  }
+
+  function applyWorkspaceImport(mode: 'merge' | 'replace') {
+    if (!pendingWorkspaceImport) return
+    const importedDocs: ResumeDocument[] = pendingWorkspaceImport.documents.map((doc) => ({
+      id: createId(),
+      name: doc.name,
+      updatedAt: doc.updatedAt,
+      data: cloneResumeData(doc.data),
+    }))
+    const nextActiveId = importedDocs[pendingWorkspaceImport.activeIndex]?.id ?? importedDocs[0].id
+    setWorkspace((current) => (
+      mode === 'replace'
+        ? { documents: importedDocs, activeId: nextActiveId }
+        : { documents: [...current.documents, ...importedDocs], activeId: nextActiveId }
+    ))
+    const count = importedDocs.length
+    setPendingWorkspaceImport(null)
+    setDocumentManagerOpen(false)
+    setNotice(mode === 'replace' ? `已从备份恢复 ${count} 份简历。` : `已合并导入 ${count} 份简历。`)
+  }
+
   async function importJson(file?: File) {
     if (!file) return
     try {
-      const importedPayload = parseResumeImport(await file.text(), file.name.replace(/\.json$/i, '') || '导入的简历')
-      const imported = createDocument(importedPayload.name, importedPayload.data)
-      setWorkspace((current) => ({ documents: [...current.documents, imported], activeId: imported.id }))
+      const parsed = parseAnyResumeImport(await file.text(), file.name.replace(/\.json$/i, '') || '导入的简历')
       setImportExportOpen(false)
-      setNotice('简历已导入。')
+      handleParsedImport(parsed, 'file')
     } catch (error) {
       setNotice(error instanceof SyntaxError ? '无法解析这个 JSON 文件，请检查文件内容。' : error instanceof Error ? error.message : '无法读取这个 JSON 文件。')
     } finally {
@@ -339,11 +390,9 @@ function AppContent() {
     }
   }
 
-  function confirmClipboardImport(payload: ResumeImportPayload) {
-    const imported = createDocument(payload.name, payload.data)
-    setWorkspace((current) => ({ documents: [...current.documents, imported], activeId: imported.id }))
+  function confirmClipboardImport(payload: ParsedResumeImport) {
     setClipboardImportOpen(false)
-    setNotice('已将剪切板中的简历导入为新简历。')
+    handleParsedImport(payload, 'clipboard')
   }
 
   function createAiOptimizedCopy(name: string, optimizedData: ResumeData) {
@@ -435,19 +484,22 @@ function AppContent() {
             </button>
             {importExportOpen && (
               <div className="import-export-popover">
-                <div className="import-export-group" aria-label="导入简历">
-                  <span className="import-export-group-title">导入</span>
-                  <button type="button" onClick={() => { setImportExportOpen(false); setClipboardImportOpen(true) }}><Icon name="copy" size={15} />从剪切板导入</button>
-                  <button type="button" onClick={() => { setImportExportOpen(false); importInputRef.current?.click() }}><Icon name="file" size={15} />从 JSON 文件导入</button>
-                </div>
-                <div className="import-export-divider" />
-                <div className="import-export-group" aria-label="导出简历">
-                  <span className="import-export-group-title">导出</span>
-                  <button type="button" onClick={() => void copyResumeJson()}><Icon name="copy" size={15} />复制简历 JSON</button>
-                  <button type="button" onClick={downloadJson}><Icon name="download" size={15} />导出 JSON 文件</button>
+                <div className="import-export-group" aria-label="导出图片">
+                  <span className="import-export-group-title">导出图片（当前简历）</span>
                   <button type="button" disabled={pngBusy} onClick={() => void downloadPng('long')}><Icon name="download" size={15} />{pngBusy ? '正在生成 PNG…' : '导出 PNG 长图'}</button>
                   <button type="button" disabled={pngBusy} onClick={() => void downloadPng('pages')}><Icon name="download" size={15} />按页导出 PNG 图片</button>
-                  <button type="button" className="import-export-pdf-action" onClick={exportPdf}><Icon name="printer" size={15} />导出 PDF（打印）</button>
+                </div>
+                <div className="import-export-divider" />
+                <div className="import-export-group" aria-label="数据备份">
+                  <span className="import-export-group-title">单份数据（当前简历）</span>
+                  <button type="button" onClick={downloadJson}><Icon name="download" size={15} />导出当前简历 JSON</button>
+                  <button type="button" onClick={() => void copyResumeJson()}><Icon name="copy" size={15} />复制当前简历 JSON</button>
+                </div>
+                <div className="import-export-divider" />
+                <div className="import-export-group" aria-label="导入简历">
+                  <span className="import-export-group-title">导入</span>
+                  <button type="button" onClick={() => { setImportExportOpen(false); importInputRef.current?.click() }}><Icon name="file" size={15} />从 JSON 文件导入</button>
+                  <button type="button" onClick={() => { setImportExportOpen(false); setClipboardImportOpen(true) }}><Icon name="copy" size={15} />从剪切板导入</button>
                 </div>
               </div>
             )}
@@ -535,6 +587,8 @@ function AppContent() {
             onRename={renameDocument}
             onDuplicate={duplicateDocument}
             onRequestDelete={(document) => setPendingDeleteDoc(document)}
+            onExportBackup={exportWorkspaceBackup}
+            onImportBackup={() => importInputRef.current?.click()}
             onClose={() => setDocumentManagerOpen(false)}
           />
         )}
@@ -571,6 +625,30 @@ function AppContent() {
         onConfirm={confirmDeleteDocument}
         onCancel={() => setPendingDeleteDoc(null)}
       />
+
+      <Modal
+        open={Boolean(pendingWorkspaceImport)}
+        onClose={() => setPendingWorkspaceImport(null)}
+        backdropClassName="confirm-dialog-backdrop"
+        dialogClassName="confirm-dialog backup-import-dialog"
+        labelledBy="backup-import-title"
+        describedBy="backup-import-description"
+      >
+        <header className="document-modal-header">
+          <h2 id="backup-import-title">导入全部简历备份</h2>
+          <button type="button" className="modal-close" aria-label="关闭" onClick={() => setPendingWorkspaceImport(null)}><Icon name="close" size={19} /></button>
+        </header>
+        <p id="backup-import-description" className="confirm-dialog-description">
+          已识别备份文件中的 <strong>{pendingWorkspaceImport?.documents.length ?? 0}</strong> 份简历（包含头像和排版设置）。请选择导入方式：
+        </p>
+        <footer className="backup-import-footer">
+          <button type="button" className="button button-secondary" onClick={() => setPendingWorkspaceImport(null)}>取消</button>
+          <div className="backup-import-actions">
+            <button type="button" className="button button-secondary backup-replace-button" onClick={() => applyWorkspaceImport('replace')}>覆盖本设备简历</button>
+            <button type="button" className="button button-primary" onClick={() => applyWorkspaceImport('merge')}>合并导入（推荐）</button>
+          </div>
+        </footer>
+      </Modal>
 
       {notice && <div className="toast" role="status"><span className="toast-dot" />{notice}</div>}
     </div>

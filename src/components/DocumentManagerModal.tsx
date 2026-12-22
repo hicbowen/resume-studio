@@ -21,6 +21,8 @@ export default function DocumentManagerModal({
   onRename,
   onDuplicate,
   onRequestDelete,
+  onExportBackup,
+  onImportBackup,
   onClose,
 }: {
   open: boolean
@@ -31,6 +33,8 @@ export default function DocumentManagerModal({
   onRename: (documentId: string, name: string) => void
   onDuplicate: (documentId: string) => void
   onRequestDelete: (document: ResumeDocument) => void
+  onExportBackup: () => void
+  onImportBackup: () => void
   onClose: () => void
 }) {
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -96,7 +100,17 @@ export default function DocumentManagerModal({
           </article>
         ))}
       </div>
-      <div className="document-modal-footer">保存在此设备</div>
+      <footer className="document-modal-footer">
+        <span>保存在此设备 · 共 {documents.length} 份</span>
+        <div className="document-modal-backup-actions">
+          <button type="button" className="document-backup-button" onClick={onImportBackup}>
+            <Icon name="file" size={14} />导入备份
+          </button>
+          <button type="button" className="document-backup-button" onClick={onExportBackup}>
+            <Icon name="download" size={14} />导出全部备份
+          </button>
+        </div>
+      </footer>
     </Modal>
   )
 }

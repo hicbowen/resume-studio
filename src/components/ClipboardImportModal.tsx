@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { parseResumeImport, type ResumeImportPayload } from '../resume/storage'
+import { parseAnyResumeImport, type ParsedResumeImport } from '../resume/storage'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
@@ -9,12 +9,12 @@ export default function ClipboardImportModal({
   onClose,
 }: {
   open: boolean
-  onConfirm: (payload: ResumeImportPayload) => void
+  onConfirm: (payload: ParsedResumeImport) => void
   onClose: () => void
 }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
-  const [candidate, setCandidate] = useState<ResumeImportPayload | null>(null)
+  const [candidate, setCandidate] = useState<ParsedResumeImport | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -40,7 +40,7 @@ export default function ClipboardImportModal({
 
   function validate() {
     try {
-      const payload = parseResumeImport(text, '剪切板导入简历')
+      const payload = parseAnyResumeImport(text, '剪切板导入简历')
       setCandidate(payload)
       setError('')
     } catch (err) {
@@ -61,7 +61,7 @@ export default function ClipboardImportModal({
       <header className="clipboard-import-header">
         <div>
           <h2 id="clipboard-import-title">从剪切板导入</h2>
-          <p id="clipboard-import-description">粘贴简历 JSON，确认后会新增一份简历，不会覆盖当前内容。</p>
+          <p id="clipboard-import-description">粘贴单份简历 JSON 或全部简历备份 JSON，不会直接覆盖当前内容。</p>
         </div>
         <button type="button" className="modal-close" aria-label="关闭导入" onClick={onClose}><Icon name="close" size={19} /></button>
       </header>
@@ -74,15 +74,28 @@ export default function ClipboardImportModal({
         className="clipboard-import-textarea"
         aria-label="粘贴简历 JSON"
         value={text}
-        placeholder="在这里粘贴简历 JSON…"
+        placeholder="在这里粘贴单份简历 JSON 或全部简历备份 JSON…"
         onChange={(event) => { setText(event.target.value); setCandidate(null); setError('') }}
       />
-      {candidate && <div className="clipboard-import-success" role="status"><Icon name="check" size={15} /><span>已识别「{candidate.name}」，可以导入为新简历。</span></div>}
+      {candidate && (
+        <div className="clipboard-import-success" role="status">
+          <Icon name="check" size={15} />
+          <span>
+            {candidate.kind === 'single'
+              ? `已识别「${candidate.document.name}」，可以导入为新简历。`
+              : `已识别全部备份（共 ${candidate.documents.length} 份简历），点击下一步选择导入方式。`}
+          </span>
+        </div>
+      )}
       {error && <p className="clipboard-import-error" role="alert">{error}</p>}
       <footer className="clipboard-import-footer">
         <button type="button" className="button button-secondary" onClick={onClose}>取消</button>
         {candidate
-          ? <button type="button" className="button button-primary" onClick={() => onConfirm(candidate)}>导入为新简历</button>
+          ? (
+            <button type="button" className="button button-primary" onClick={() => onConfirm(candidate)}>
+              {candidate.kind === 'single' ? '导入为新简历' : '继续导入备份'}
+            </button>
+          )
           : <button type="button" className="button button-primary clipboard-import-primary" disabled={!text.trim()} onClick={validate}>校验 JSON</button>}
       </footer>
     </Modal>
