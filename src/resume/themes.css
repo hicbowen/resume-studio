@@ -248,6 +248,12 @@
 .preview-pages .resume-block[data-section-id]:hover {
   outline-color: rgba(82, 108, 232, .26);
 }
+@media (max-width: 760px) {
+  .preview-pages .resume-block[data-section-id] {
+    cursor: default;
+    outline: none;
+  }
+}
 @media print {
   .preview-pages .resume-block[data-section-id] {
     outline: none !important;

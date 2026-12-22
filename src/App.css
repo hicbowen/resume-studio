@@ -424,6 +424,8 @@
 .zoom-stepper output { min-width: 42px; color: #566275; font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; }
 .zoom-controls .fit-button { width: auto; height: 36px; padding: 0 10px; color: #596678; border: 1px solid #e0e4eb; border-radius: 8px; background: #fff; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .zoom-controls .fit-button:hover { color: #4c63dc; border-color: #d8defc; background: #fafbff; }
+.zoom-controls .mobile-zoom-toggle { display: none; width: auto; height: 34px; padding: 0 10px; color: #596678; border: 1px solid #e0e4eb; border-radius: 8px; background: #fff; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.zoom-controls .mobile-zoom-toggle:hover { color: #4c63dc; border-color: #d8defc; background: #fafbff; }
 .zoom-controls button:focus-visible, .zoom-controls .fit-button:focus-visible { outline: 2px solid #9daaf0; outline-offset: 2px; }
 .preview-scroll { min-height: 0; flex: 1; overflow: auto; padding: 26px 30px 45px; }
 .preview-pages { display: flex; align-items: safe center; flex-direction: column; gap: 23px; }
@@ -531,25 +533,34 @@
   }
   .workspace-layout[data-mobile-view='preview'] .editor-sidebar { display: none; }
   .editor-sidebar { min-height: 0; flex: 1 1 auto; border-right: 0; }
-  .editor-title-row { padding: 16px 17px 12px; }
-  .editor-title-row h1 { font-size: 18px; }
-  .editor-scroll { max-height: none; flex: 1 1 auto; min-height: 0; padding: 0 15px 15px; overscroll-behavior: contain; }
+  .editor-title-row { padding: 8px 15px; border-bottom: 1px solid #edf0f3; background: #fafbfc; }
+  .editor-title-row h1 { display: none; }
+  .editor-title-actions { width: 100%; justify-content: space-between; }
+  .history-button-group { margin-right: auto; padding-right: 0; border-right: 0; }
+  .editor-scroll { max-height: none; flex: 1 1 auto; min-height: 0; padding: 0 15px calc(18px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
+  .field input,
+  .field textarea,
+  .field input.skill-tag-input,
+  .ai-wizard-field input,
+  .ai-wizard-field textarea,
+  .clipboard-import-textarea,
+  .document-rename-form input,
+  .custom-module-form input { font-size: 16px; }
   .preview-panel { height: auto; min-height: 0; flex: 1 1 auto; border-top: 0; }
   .preview-toolbar { min-height: 0; flex: 0 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; gap: 8px; padding: 9px 14px; }
-  .preview-metadata { width: 100%; justify-content: space-between; gap: 8px; }
+  .preview-metadata { width: 100%; justify-content: flex-start; gap: 8px; }
+  .preview-page-meta { margin-left: auto; gap: 5px; font-size: 12px; }
   .template-picker-trigger { flex: 0 1 auto; }
-  .template-picker-name { max-width: clamp(80px, 24vw, 180px); }
-  .preview-page-meta { gap: 5px; font-size: 11px; }
+  .template-picker-name { max-width: clamp(80px, 28vw, 180px); }
   .context-separator { display: none; }
-  .preview-toolbar-actions { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .preview-toolbar-actions { width: 100%; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: 10px; }
   .typography-controls { gap: 5px; }
-  .typography-controls select { min-width: 78px; height: 34px; }
+  .typography-controls select { min-width: 76px; height: 34px; }
   .preview-control-separator { display: none; }
-  .zoom-controls { justify-content: flex-end; gap: 5px; }
-  .zoom-stepper button { width: 34px; height: 32px; }
-  .zoom-stepper output { min-width: 38px; }
-  .zoom-controls .fit-button { height: 36px; padding: 0 8px; font-size: 11px; }
-  .preview-scroll { padding: 14px 10px 20px; overscroll-behavior: contain; }
+  .zoom-controls { margin-left: auto; justify-content: flex-end; gap: 5px; }
+  .zoom-stepper, .zoom-controls .fit-button { display: none; }
+  .zoom-controls .mobile-zoom-toggle { display: inline-flex; align-items: center; justify-content: center; }
+  .preview-scroll { padding: 14px 10px calc(24px + env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
   .icon-button { width: 36px; height: 36px; flex-basis: 36px; }
   .ai-wizard-backdrop { padding: 10px; }
   .ai-wizard-modal { width: 100%; height: calc(100dvh - 20px); max-height: calc(100dvh - 20px); border-radius: 12px; }

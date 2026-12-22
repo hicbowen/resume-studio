@@ -540,6 +540,13 @@ export default function ResumePreview({
               <button type="button" aria-label="放大预览" onClick={() => setManualScale(Math.min(1.25, (manualScale ?? fitScale) + 0.08))}>+</button>
             </div>
             <button type="button" className="fit-button" onClick={() => setManualScale(null)}>适合窗口</button>
+            <button
+              type="button"
+              className="mobile-zoom-toggle"
+              onClick={() => setManualScale(manualScale === null ? 1 : null)}
+            >
+              {manualScale === null ? '放大' : '适合'}
+            </button>
           </div>
         </div>
       </div>

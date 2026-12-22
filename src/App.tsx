@@ -561,7 +561,10 @@ function AppContent() {
             onDensityChange={(density: ResumeDensity) => updateData((current) => ({ ...current, density }), { discrete: true })}
             onAccentColorChange={(accentColor: string) => updateData((current) => ({ ...current, accentColor }), { discrete: true })}
             onOpenThemePicker={() => setThemePickerOpen(true)}
-            onSelectSection={(sectionId) => scrollToEditorSection(sectionId)}
+            onSelectSection={(sectionId) => {
+              if (window.matchMedia('(max-width: 760px)').matches) return
+              scrollToEditorSection(sectionId)
+            }}
           />
         </section>
       </main>
