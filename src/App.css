@@ -70,6 +70,9 @@
 .button-danger { color: #fff; background: #c84b59; box-shadow: 0 3px 7px rgba(200, 75, 89, .18); }
 .button-danger:hover { background: #b43e4c; }
 .topbar-pdf-button { height: 36px; white-space: nowrap; }
+.topbar-guide-button { height: 36px; padding: 0 10px; gap: 5px; white-space: nowrap; color: #526074; }
+.topbar-guide-button svg { color: #6c7a8e; }
+.topbar-guide-button:hover svg { color: #4c63dc; }
 .import-export-menu { position: relative; }
 .import-export-trigger { height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; color: #5264c6; border: 1px solid #d9dffc; border-radius: 8px; background: #f6f7ff; font-size: 12px; font-weight: 600; cursor: pointer; transition: background .16s, border-color .16s, box-shadow .16s; }
 .import-export-trigger svg { color: #6477df; }
@@ -83,6 +86,7 @@
 .import-export-group button:hover { color: #465bc9; background: #f0f3ff; }
 .import-export-group button:hover svg { color: #526ce8; }
 .import-export-group button:focus-visible { outline: 2px solid #aebbf2; outline-offset: -2px; }
+.import-export-group button.import-export-mobile-pdf { display: none; }
 .import-export-group button:disabled { color: #aab1bc; cursor: wait; }
 .import-export-divider { height: 1px; margin: 6px 3px; background: #e7eaf1; }
 
@@ -348,6 +352,36 @@
 .add-module-button { width: 100%; height: 40px; display: flex; align-items: center; justify-content: center; gap: 7px; margin: 15px 0 4px; color: #5369d5; border: 1px dashed #cbd3f8; border-radius: 8px; background: #fafbff; font-size: 13px; font-weight: 600; cursor: pointer; }
 .add-module-button:hover { border-color: #9eaaf0; background: #f2f4ff; }
 .sidebar-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 14px 1px 4px; color: #5f6b7d; font-size: 12px; }
+.sidebar-footer-link { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; border: 0; background: transparent; color: #50617a; font-size: 12px; font-weight: 500; cursor: pointer; transition: color .14s; }
+.sidebar-footer-link svg { color: #5c70cf; }
+.sidebar-footer-link:hover { color: #465bc9; text-decoration: underline; text-underline-offset: 3px; }
+
+.guide-modal { width: min(680px, 100%); max-height: min(760px, 88dvh); display: flex; flex-direction: column; overflow: hidden; padding: 22px 24px; border: 1px solid #e7e9ef; border-radius: 14px; background: #fff; box-shadow: 0 22px 64px rgba(24, 31, 44, .22); }
+.guide-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.guide-modal-header h2 { margin: 0; color: #242e3e; font-size: 19px; line-height: 1.3; }
+.guide-modal-header p { margin: 5px 0 0; color: #5f6b7d; font-size: 12px; line-height: 1.5; }
+.guide-tabs { display: flex; gap: 6px; padding: 4px; margin-bottom: 14px; border: 1px solid #e6e9f0; border-radius: 10px; background: #f6f7fa; }
+.guide-tab { flex: 1; height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #5a6679; font-size: 13px; font-weight: 600; cursor: pointer; transition: color .14s, background .14s, border-color .14s, box-shadow .14s; }
+.guide-tab:hover { color: #364561; }
+.guide-tab.is-active { color: #4458c4; border-color: #dce2fb; background: #fff; box-shadow: 0 1px 3px rgba(32, 42, 63, .06); }
+.guide-modal-scroll { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+.guide-panel { display: flex; flex-direction: column; gap: 12px; }
+.guide-lead { margin: 0; padding: 11px 14px; border: 1px solid #e3e8fb; border-radius: 9px; background: #f6f8ff; color: #3b4860; font-size: 13px; line-height: 1.65; }
+.guide-lead strong { color: #3346a8; }
+.guide-step-list { display: flex; flex-direction: column; gap: 10px; }
+.guide-step-card { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border: 1px solid #e8ebf1; border-radius: 10px; background: #fff; }
+.guide-step-number { width: 28px; height: 28px; flex: 0 0 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #dfe5ff; border-radius: 8px; background: #f2f4ff; color: #4d62d2; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.guide-step-copy { min-width: 0; flex: 1; }
+.guide-step-copy h3 { margin: 0 0 5px; color: #273142; font-size: 14px; line-height: 1.4; }
+.guide-step-copy p { margin: 0; color: #546073; font-size: 13px; line-height: 1.62; }
+.guide-step-note { margin-top: 7px !important; padding: 6px 9px; border-radius: 6px; background: #f7f8fb; color: #5d6a7e !important; font-size: 12px !important; }
+.guide-privacy-list { display: flex; flex-direction: column; gap: 10px; }
+.guide-privacy-card { padding: 14px 15px; border: 1px solid #e8ebf1; border-radius: 10px; background: #fff; }
+.guide-privacy-card.is-highlight { border-color: #f0e3c8; background: #fffdf7; }
+.guide-privacy-card h3 { margin: 0 0 6px; color: #273142; font-size: 14px; line-height: 1.4; }
+.guide-privacy-card.is-highlight h3 { color: #8c6a2f; }
+.guide-privacy-card p { margin: 0; color: #546073; font-size: 13px; line-height: 1.65; }
+.guide-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 13px; border-top: 1px solid #edf0f3; }
 
 .preview-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .preview-workspace { display: flex; flex: 1; min-height: 0; flex-direction: column; }
@@ -429,8 +463,9 @@
 }
 
 @media (max-width: 840px) {
-  .import-export-trigger { width: 38px; height: 35px; gap: 0; padding: 0; }
-  .import-export-label, .import-export-trigger > svg:last-child { display: none; }
+  .brand-text small { display: none; }
+  .topbar-guide-button { padding: 0 9px; }
+  .import-export-trigger { padding: 0 9px; gap: 5px; }
 }
 
 @media (max-width: 1260px) and (min-width: 761px) {
@@ -445,18 +480,27 @@
   .topbar { height: 91px; flex-basis: 91px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 36px 36px; gap: 5px 8px; align-content: center; padding: 6px 13px; }
   .topbar.has-mobile-resume-hint { height: 114px; flex-basis: 114px; grid-template-rows: 36px 36px 22px; row-gap: 4px; }
   .brand { grid-column: 1; grid-row: 1; min-width: 0; gap: 7px; white-space: nowrap; }
-  .brand-mark { width: 32px; height: 32px; }
+  .brand-mark { width: 30px; height: 30px; }
   .brand-text { font-size: 15px; }
-  .brand-text small { display: inline; }
+  .brand-text small { display: none; }
   .topbar-document-context { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; width: 100%; gap: 6px; }
   .topbar-current-resume-label { display: inline; flex: 0 0 auto; color: #737f91; font-size: 11px; font-weight: 600; white-space: nowrap; }
   .topbar-document-select { width: auto; min-width: 0; flex: 1 1 0; padding: 0 8px; }
   .topbar-document-select select { height: 32px; font-size: 13px; }
   .topbar-actions { grid-column: 2; grid-row: 1; justify-self: end; margin-left: 0; gap: 5px; }
-  .import-export-trigger { width: auto; height: 36px; gap: 5px; padding: 0 8px; font-size: 12px; }
-  .import-export-label, .import-export-trigger > svg:last-child { display: block; }
-  .topbar-pdf-button { width: auto; height: 36px; padding: 0 9px; font-size: 12px; }
-  .topbar-document-context .topbar-manage-button { width: auto; min-width: 0; height: 36px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+  .topbar-guide-button { width: auto; height: 34px; padding: 0 10px; gap: 5px; font-size: 12px; }
+  .topbar-guide-label { display: inline; }
+  .import-export-trigger { width: auto; height: 34px; gap: 5px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+  .import-export-label, .import-export-trigger > svg:last-child { display: inline; }
+  .topbar-pdf-button { display: none; }
+  .import-export-group button.import-export-mobile-pdf { display: flex; margin-bottom: 2px; color: #4458c4; background: #f2f5ff; font-weight: 600; }
+  .import-export-group button.import-export-mobile-pdf svg { color: #526ce8; }
+  .import-export-group button.import-export-mobile-pdf:hover { background: #e8edff; }
+  .sidebar-footer-desktop-hint { display: none; }
+  .guide-modal { padding: 17px; }
+  .guide-step-card { padding: 11px 12px; }
+  .guide-modal-footer { flex-wrap: wrap; gap: 8px; }
+  .topbar-document-context .topbar-manage-button { width: auto; min-width: 0; height: 34px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
   .topbar-mobile-resume-hint { grid-column: 1 / -1; grid-row: 3; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #737f91; font-size: 11px; line-height: 1.25; }
   .topbar-mobile-resume-hint button { width: 22px; height: 22px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; color: #8792a1; border: 0; border-radius: 5px; background: transparent; cursor: pointer; }
   .topbar-mobile-resume-hint button:hover { color: #4d61c6; background: #f1f3fb; }
@@ -468,9 +512,8 @@
   .import-export-popover { width: min(244px, calc(100vw - 24px)); }
   .clipboard-import-modal { padding: 17px; }
   .clipboard-import-textarea { min-height: 180px; }
-  .button { width: 34px; height: 33px; padding: 0; font-size: 0; }
-  .button svg { width: 16px; height: 16px; }
-  .editor-title-actions .button { width: auto; min-width: 34px; height: 33px; padding: 0 8px; font-size: 11px; }
+  .button { height: 36px; padding: 0 12px; font-size: 12px; }
+  .editor-title-actions .button { height: 34px; padding: 0 9px; font-size: 12px; }
   .workspace-layout { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
   .mobile-view-switch { display: flex; flex: 0 0 46px; align-items: center; gap: 5px; padding: 5px 12px; border-bottom: 1px solid #e7e9ed; background: #fff; }
   .mobile-view-switch button { min-width: 0; height: 36px; flex: 1; color: #687587; border: 1px solid transparent; border-radius: 7px; background: transparent; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -519,9 +562,6 @@
 
 @media (max-width: 520px) {
   .brand-text small { display: none; }
-  .import-export-trigger .import-export-label, .import-export-trigger > svg:last-child { display: none; }
-  .import-export-trigger { width: 36px; padding: 0; gap: 0; }
-  .topbar-pdf-button { padding: 0 10px; }
   .field-grid:not(.date-grid) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .field-grid:not(.date-grid) .field { margin-bottom: 0; }
   .document-modal { padding: 18px; }

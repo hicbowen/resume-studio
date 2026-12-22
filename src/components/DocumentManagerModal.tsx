@@ -69,7 +69,7 @@ export default function DocumentManagerModal({
         <h2 id="document-modal-title">管理简历</h2>
         <button type="button" className="modal-close" aria-label="关闭" onClick={onClose}><Icon name="close" size={19} /></button>
       </header>
-      <button type="button" className="document-new-button" onClick={onNew}><Icon name="plus" size={16} />新建简历</button>
+      <button type="button" className="document-new-button" onClick={onNew}><Icon name="plus" size={16} />新建空白简历</button>
       <div className="document-list">
         {documents.map((document) => (
           <article ref={document.id === activeDocumentId ? activeRowRef : null} className={`document-row ${document.id === activeDocumentId ? 'is-active' : ''}`} key={document.id}>

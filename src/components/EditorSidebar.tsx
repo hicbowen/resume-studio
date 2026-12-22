@@ -266,6 +266,7 @@ export function EditorSidebar({
   onOpenAiWizard,
   onOpenSectionOrder,
   onOpenModulePicker,
+  onOpenPrivacyGuide,
   onNotice,
   canUndo,
   canRedo,
@@ -281,6 +282,7 @@ export function EditorSidebar({
   onOpenAiWizard: () => void
   onOpenSectionOrder: () => void
   onOpenModulePicker: () => void
+  onOpenPrivacyGuide: () => void
   onNotice: (message: string) => void
   canUndo: boolean
   canRedo: boolean
@@ -521,7 +523,12 @@ export function EditorSidebar({
 
         <button type="button" className="add-module-button" onClick={onOpenModulePicker}><Icon name="plus" size={16} />添加模块</button>
 
-        <div className="sidebar-footer"><span>纸间 Studio · 本地离线可用</span><span>点击右侧模块可定位编辑</span></div>
+        <div className="sidebar-footer">
+          <button type="button" className="sidebar-footer-link" onClick={onOpenPrivacyGuide}>
+            <Icon name="shield" size={13} /><span>本地存储 · 隐私与使用说明</span>
+          </button>
+          <span className="sidebar-footer-desktop-hint">点击右侧可定位编辑</span>
+        </div>
       </div>
     </aside>
   )

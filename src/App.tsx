@@ -4,6 +4,7 @@ import { EditorSidebar } from './components/EditorSidebar'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/Icon'
 import { Modal } from './components/Modal'
+import type { GuideTab } from './components/GuideModal'
 import { useWorkspace } from './hooks/useWorkspace'
 import ResumePreview from './resume/ResumePreview'
 import {
@@ -38,6 +39,7 @@ const ModulePickerModal = lazy(() => import('./components/ModulePickerModal'))
 const DocumentManagerModal = lazy(() => import('./components/DocumentManagerModal'))
 const ClipboardImportModal = lazy(() => import('./components/ClipboardImportModal'))
 const AiWizardModal = lazy(() => import('./components/AiWizardModal'))
+const GuideModal = lazy(() => import('./components/GuideModal'))
 
 const mobileResumeHintStorageKey = 'resume-studio:mobile-resume-hint-dismissed'
 const documentPickerUpdatedAtFormatter = new Intl.DateTimeFormat('zh-CN', {
@@ -101,6 +103,7 @@ function AppContent() {
   const [aiWizardMounted, setAiWizardMounted] = useState(false)
   const [clipboardImportOpen, setClipboardImportOpen] = useState(false)
   const [importExportOpen, setImportExportOpen] = useState(false)
+  const [guideTab, setGuideTab] = useState<GuideTab | null>(null)
   const [pendingDeleteDoc, setPendingDeleteDoc] = useState<ResumeDocument | null>(null)
   const [pendingWorkspaceImport, setPendingWorkspaceImport] = useState<{ documents: WorkspaceBackupDocument[]; activeIndex: number } | null>(null)
 
@@ -109,7 +112,7 @@ function AppContent() {
   const importExportTriggerRef = useRef<HTMLButtonElement>(null)
   const pendingFocusSectionRef = useRef<string | null>(null)
 
-  const anyModalOpen = documentManagerOpen || themePickerOpen || sectionOrderOpen || modulePickerOpen || aiWizardOpen || clipboardImportOpen || Boolean(pendingDeleteDoc) || Boolean(pendingWorkspaceImport)
+  const anyModalOpen = documentManagerOpen || themePickerOpen || sectionOrderOpen || modulePickerOpen || aiWizardOpen || clipboardImportOpen || Boolean(guideTab) || Boolean(pendingDeleteDoc) || Boolean(pendingWorkspaceImport)
 
   useEffect(() => {
     if (!notice) return
@@ -261,7 +264,7 @@ function AppContent() {
     const now = new Date()
     const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    const baseName = `新建简历 · ${date} ${time}`
+    const baseName = `空白简历 · ${date} ${time}`
     const existingNames = new Set(workspace.documents.map((document) => document.name))
     if (!existingNames.has(baseName)) return baseName
     let suffix = 2
@@ -469,6 +472,15 @@ function AppContent() {
           </button>
         </div>
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="button button-secondary topbar-guide-button"
+            aria-label="使用指南与隐私说明"
+            title="使用指南与隐私说明"
+            onClick={() => { dismissMobileResumeHint(); setGuideTab('guide') }}
+          >
+            <Icon name="help" size={15} /><span className="topbar-guide-label">指南</span>
+          </button>
           <div className="import-export-menu" ref={importExportRef}>
             <button
               ref={importExportTriggerRef}
@@ -484,8 +496,9 @@ function AppContent() {
             </button>
             {importExportOpen && (
               <div className="import-export-popover">
-                <div className="import-export-group" aria-label="导出图片">
-                  <span className="import-export-group-title">导出图片（当前简历）</span>
+                <div className="import-export-group" aria-label="导出成品">
+                  <span className="import-export-group-title">导出成品（当前简历）</span>
+                  <button type="button" className="import-export-mobile-pdf" onClick={exportPdf}><Icon name="printer" size={15} />导出 PDF</button>
                   <button type="button" disabled={pngBusy} onClick={() => void downloadPng('long')}><Icon name="download" size={15} />{pngBusy ? '正在生成 PNG…' : '导出 PNG 长图'}</button>
                   <button type="button" disabled={pngBusy} onClick={() => void downloadPng('pages')}><Icon name="download" size={15} />按页导出 PNG 图片</button>
                 </div>
@@ -533,6 +546,7 @@ function AppContent() {
           onOpenAiWizard={() => { setAiWizardMounted(true); setAiWizardOpen(true) }}
           onOpenSectionOrder={() => setSectionOrderOpen(true)}
           onOpenModulePicker={() => setModulePickerOpen(true)}
+          onOpenPrivacyGuide={() => setGuideTab('privacy')}
           onNotice={showNotice}
           canUndo={canUndo}
           canRedo={canRedo}
@@ -613,6 +627,16 @@ function AppContent() {
             onActivateModule={activateModule}
             onAddCustom={addCustomModule}
             onClose={() => setModulePickerOpen(false)}
+          />
+        )}
+        {guideTab && (
+          <GuideModal
+            key={guideTab}
+            open={Boolean(guideTab)}
+            initialTab={guideTab}
+            onOpenAiWizard={() => { setAiWizardMounted(true); setAiWizardOpen(true) }}
+            onOpenDocumentManager={() => setDocumentManagerOpen(true)}
+            onClose={() => setGuideTab(null)}
           />
         )}
       </Suspense>
