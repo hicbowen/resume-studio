@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Resume Studio 排版回归测试</title>
+<pre id="result">正在测试…</pre>
+<div id="root"></div>
+<script type="module">
+  import { createElement } from 'react'
+  import { createRoot } from 'react-dom/client'
+  import ResumePreview, { ResumeTemplateThumbnail } from '../src/resume/ResumePreview.tsx'
+  import ThemePickerModal from '../src/components/ThemePickerModal.tsx'
+  import { EditorSidebar } from '../src/components/EditorSidebar.tsx'
+  import { createBlankResume, resumeTemplateIds } from '../src/resume/model.ts'
+  import { sampleResume } from '../src/resume/sample.ts'
+  import '../src/index.css'
+  import '../src/App.css'
+  import '../src/resume/themes.css'
+
+  // Run in a real browser with system fonts. No workspace or storage access.
+  const root = createRoot(document.querySelector('#root'))
+  const result = document.querySelector('#result')
+  let count = 0
+  const frame = () => new Promise(requestAnimationFrame)
+  function assert(ok, reason) {
+    if (!ok) throw new Error(reason)
+  }
+  async function check(data, expectedCells = 0) {
+    const verify = (ok, reason) => assert(ok, [data.templateId, data.density, reason].join(' / '))
+    root.render(createElement(ResumePreview, { key: ++count, data, onSelectSection: () => {} }))
+    await frame()
+    await document.fonts.ready
+    await frame()
+    await frame()
+    const preview = document.querySelector('#print-area')
+    verify(preview.querySelector('.resume-page')?.dataset.templateId === data.templateId, '主题未更新')
+    verify(preview.querySelectorAll('.matrix-cell').length === expectedCells, '短模块配对有误')
+    for (const page of preview.querySelectorAll('.resume-page')) {
+      const main = page.querySelector('[data-column="main"]').getBoundingClientRect()
+      const rail = page.querySelector('.resume-sidebar')?.getBoundingClientRect()
+      verify(!rail || rail.right <= main.left || rail.left >= main.right, '两栏重叠')
+      for (const column of page.querySelectorAll('.page-content')) {
+        const bounds = column.getBoundingClientRect()
+        for (const block of column.children) {
+          verify(block.getBoundingClientRect().bottom <= bounds.bottom + 0.1, '内容超出页底')
+          verify(block.scrollWidth <= block.clientWidth + 1, '内容超出栏宽')
+        }
+      }
+    }
+    for (const column of ['main', 'sidebar']) {
+      const text = (scope) => Array.from(document.querySelectorAll(
+        scope + ' [data-column="' + column + '"] > .resume-block'), (el) => el.textContent).join('')
+      verify(text('.measurement-stage') === text('#print-area'), column + ' 分页丢失、重复或乱序')
+    }
+    return preview
+  }
+
+  async function checkToolbars() {
+    const host = document.querySelector('#root')
+    const data = { ...sampleResume, templateId: 'blue-dotted', typographyScale: 5 }
+    host.style.width = '320px'
+    root.render(createElement(EditorSidebar, { data, expandedSections: [] }))
+    await frame()
+    await frame()
+    const editor = host.querySelector('.editor-title-row')
+    const title = editor.querySelector('h1')
+    assert(editor.scrollWidth <= editor.clientWidth && editor.offsetHeight === 56, '编辑工具栏溢出')
+    if (innerWidth > 760) {
+      assert(title.offsetHeight === parseFloat(getComputedStyle(title).lineHeight), '编辑内容标题换行')
+    }
+    assert(editor.querySelector('button[aria-label="调整模块顺序"]').offsetWidth, '缺少排序入口')
+    root.render(createElement(ResumePreview, { data }))
+    await frame()
+    await frame()
+    const toolbar = host.querySelector('.preview-toolbar')
+    const get = (selector) => toolbar.querySelector(selector)
+    const visible = (selector) => !!get(selector)?.offsetWidth
+    const trigger = get('.typography-trigger')
+    const resize = async (width) => {
+      host.style.width = width + 'px'
+      await frame()
+      await frame()
+      await frame()
+    }
+    for (const width of [320, 499, 500, 649, 650, 799, 800, 900]) {
+      await resize(width)
+      const verify = (ok, reason) => assert(ok, width + 'px / ' + reason)
+      const compact = width >= 500 && width < 650
+      verify(toolbar.offsetWidth === width && toolbar.scrollWidth <= width, '工具栏横向溢出')
+      verify(toolbar.offsetHeight === (width < 500 ? 92 : 56), '工具栏高度异常')
+      verify(visible('.accent-label') === (width < 500 || width >= 800), '配色标签错误')
+      verify(visible('.typography-trigger') === compact && visible('#resume-density') !== compact, '排版入口错误')
+      verify(visible('.mobile-zoom-toggle') === (width < 500) && visible('.fit-button') === (width >= 500), '缩放入口错误')
+      const controls = [...toolbar.children].map((el) => el.getBoundingClientRect())
+      for (const [i, rect] of controls.entries()) {
+        verify(controls.slice(i + 1).every((other) => rect.right <= other.left || rect.left >= other.right
+          || rect.bottom <= other.top || rect.top >= other.bottom), '控件组重叠')
+      }
+      if (compact) {
+        trigger.click()
+        await frame()
+        verify(visible('#resume-typography-scale') && visible('#resume-density'), '排版菜单未展开')
+        get('#resume-density').focus()
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await frame()
+        verify(!visible('#resume-density') && document.activeElement === trigger, '退出排版菜单未恢复焦点')
+      }
+      get('.accent-picker-trigger').focus()
+      get('.accent-picker-trigger').click()
+      await frame()
+      const palette = get('.accent-picker-popover')
+      const menu = palette.getBoundingClientRect()
+      verify(menu.left >= 0 && menu.right <= width, '配色菜单超出预览区')
+      if (innerWidth <= 760 && innerHeight >= 320) {
+        // Allow for the mobile header (114px) and the view switch (46px).
+        verify(menu.bottom - toolbar.getBoundingClientRect().top + 160 <= innerHeight, '横屏配色菜单超出窗口')
+        palette.scrollTop = palette.scrollHeight
+        verify(get('.accent-custom-row input').getBoundingClientRect().bottom <= menu.bottom, '自定义色值不可达')
+      }
+      get('.template-picker-trigger').focus()
+      await frame()
+      verify(!visible('.accent-picker-popover'), '焦点移出后配色菜单未关闭')
+    }
+    await resize(500)
+    trigger.click()
+    await frame()
+    await resize(650)
+    assert(trigger.ariaExpanded === 'false' && visible('#resume-density'), '跨断点后排版菜单状态错误')
+    host.style.width = ''
+  }
+
+  try {
+    for (const templateId of resumeTemplateIds) {
+      await check({ ...sampleResume, templateId }, templateId === 'matrix' ? 2 : 0)
+    }
+    for (const templateId of ['ink-sidebar', 'sand-sidebar', 'chronicle', 'matrix', 'ledger']) {
+      for (const density of ['compact', 'relaxed']) {
+        const data = structuredClone(sampleResume)
+        Object.assign(data, { templateId, density, typographyScale: 5, accentColor: '#ffffee' })
+        data.summary = '中英文混排 Layout '.repeat(300)
+        data.skills = Array.from({ length: 170 }, (_, i) => '专业技能' + i)
+        data.profile.website = 'https://example.org/' + 'path'.repeat(200)
+        data.experience[0].highlights = ['一条很长的要点'.repeat(630)]
+        data.visibility.projects = false
+        data.modules = [{ id: 'notes', kind: 'custom', title: '备注', items: [
+          { id: '1', title: '无日期条目', time: '', subtitle: '', description: '补充说明\n'.repeat(100) },
+        ] }]
+        data.sectionOrder.push('notes')
+        const preview = await check(data)
+        if (preview.children.length < 3 || preview.querySelector('[data-section-id="projects"]')
+          || !preview.querySelector('[data-column="main"] .resume-entry:not([data-dated])')) {
+          throw new Error(templateId + ' 多页、可见性或自定义模块有误')
+        }
+      }
+    }
+    // A light custom colour must work as both ink and panel background.
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    function luminance(cssColor) {
+      ctx.clearRect(0, 0, 1, 1)
+      ctx.fillStyle = cssColor
+      ctx.fillRect(0, 0, 1, 1)
+      const rgba = ctx.getImageData(0, 0, 1, 1).data
+      if (!rgba[3]) return null
+      const [r, g, b] = Array.from(rgba, (channel) => {
+        const v = channel / 255
+        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    for (const templateId of resumeTemplateIds) {
+      const data = { ...sampleResume, templateId, accentColor: '#ffffff' }
+      const preview = await check(data, templateId === 'matrix' ? 2 : 0)
+      for (const node of preview.querySelectorAll('h1, h2, .resume-name-group p, .resume-period')) {
+        const ink = luminance(getComputedStyle(node).color)
+        let background = null
+        for (let el = node; el && background === null; el = el.parentElement) {
+          background = luminance(getComputedStyle(el).backgroundColor)
+        }
+        const ratio = (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05)
+        assert(ratio >= 4.5, templateId + ' 文字对比度不足 ' + node.textContent)
+      }
+      assert(data.accentColor === '#ffffff', '不能改写用户选择的颜色')
+    }
+
+    const blank = createBlankResume()
+    blank.templateId = 'formal-grid'
+    blank.profile.fullName = '   '
+    blank.experience.push({ id: 'w', company: '', location: ' ', role: '', startDate: '', endDate: '', highlights: [' '] })
+    blank.projects.push({ id: 'p', name: '', role: '', link: '', startDate: '', endDate: '', highlights: [] })
+    blank.education.push({ id: 's', school: '', degree: '', major: '', startDate: '', endDate: '', details: '' })
+    blank.sectionOrder.push('extra')
+    const row = { id: 'z', title: '', subtitle: '', time: '', description: ' ' }
+    blank.modules.push({ id: 'extra', kind: 'custom', title: '附注', items: [row] })
+    const empty = await check(blank)
+    assert(!empty.querySelector('.resume-block'), '空页头或空条目仍占位')
+    const partial = structuredClone(blank)
+    partial.profile.phone = '13800000000'
+    partial.modules[0].items.push({ ...row, id: 'text', description: '仅有详情' })
+    const fields = await check(partial)
+    assert(fields.querySelectorAll('.resume-contact-item').length === 1 && !fields.querySelector('h1'), '空联系方式或姓名仍占位')
+    assert(fields.querySelectorAll('.resume-entry').length === 1 && !fields.querySelector('h3')
+      && fields.textContent.includes('仅有详情'), '部分填写的条目丢失或出现占位标题')
+
+    const avatarDataUrl = document.createElement('canvas').toDataURL()
+    for (const templateId of ['pure-paper', 'academic', 'formal-grid']) {
+      for (const showAvatar of [true, false]) {
+        const profile = { ...sampleResume.profile, avatarDataUrl, showAvatar }
+        const preview = await check({ ...sampleResume, templateId, profile })
+        const sheet = preview.querySelector('.resume-page').getBoundingClientRect()
+        const name = document.createRange()
+        name.selectNodeContents(preview.querySelector('h1'))
+        const rect = name.getBoundingClientRect()
+        assert(Math.abs(rect.left + rect.right - sheet.left - sheet.right) < 2, templateId + ' 姓名未居中')
+        const image = preview.querySelector('.resume-avatar')
+        assert(Boolean(image) === showAvatar, templateId + ' 头像开关失效')
+        if (image) assert(image.getBoundingClientRect().left > rect.right, templateId + ' 头像遮挡姓名')
+        else {
+          const info = preview.querySelector('.resume-header-info')
+          assert(info.clientWidth === info.parentElement.clientWidth && getComputedStyle(info).paddingRight === '0px',
+            templateId + ' 关闭头像仍占用空间')
+        }
+      }
+    }
+
+    const website = 'https://example.org/' + 'a'.repeat(5000)
+    for (const templateId of ['ink-sidebar', 'sand-sidebar']) {
+      const profile = { ...sampleResume.profile, avatarDataUrl, showAvatar: true, website }
+      const preview = await check({ ...sampleResume, templateId, profile })
+      assert(preview.children.length > 1 && preview.firstElementChild.querySelector('.resume-avatar')
+        && preview.querySelectorAll('.resume-avatar').length === 1, templateId + ' 头像错页或重复')
+      const text = Array.from(preview.querySelectorAll('.resume-contact-value'), (el) => el.textContent).join('')
+      assert(text.endsWith(website), templateId + ' 网址续排错误')
+    }
+    const link = 'https://example.org/' + 'b'.repeat(6500)
+    const projects = [{ ...sampleResume.projects[0], link }]
+    const timeline = await check({ ...sampleResume, templateId: 'chronicle', projects })
+    const fragments = timeline.querySelectorAll('[data-section-id="projects"]')
+    assert(fragments.length > 1 && fragments[0].querySelector('h3') && fragments[0].querySelector('.resume-period')
+      && timeline.querySelectorAll('[data-section-id="projects"] .resume-period').length === 1, '日期和项目标题分离或重复')
+    const links = Array.from(timeline.querySelectorAll('.resume-project-link'))
+    assert(links.map((el) => el.textContent).join('') === link, '项目链接丢失或重复')
+    const left = (el) => el.getBoundingClientRect().left
+    assert(links.slice(1).every((el) => Math.abs(left(el) - left(fragments[0].querySelector('h3'))) < 1), '日期轨续项缩进变化')
+
+    const engineering = await check({ ...sampleResume, templateId: 'engineering' })
+    const skill = engineering.querySelector('.resume-skill-list span')
+    assert(getComputedStyle(skill).fontFamily === getComputedStyle(engineering.querySelector('.resume-page')).fontFamily,
+      '工程手册技能未继承正文字体')
+
+    // Increase only the half-width probe height, then restore it. Both surfaces
+    // must remeasure and make the same decision without remounting.
+    const editor = await check({ ...sampleResume, templateId: 'matrix' }, 2)
+    const gallery = document.createElement('div')
+    gallery.className = 'template-preview-stage'
+    document.body.append(gallery)
+    const thumbnail = createRoot(gallery)
+    thumbnail.render(createElement(ResumeTemplateThumbnail, { templateId: 'matrix' }))
+    const probe = document.createElement('style')
+    document.head.append(probe)
+    try {
+      for (const expected of [2, 0, 2]) {
+        probe.textContent = expected ? '' : '.measurement-stage .matrix-cell { min-height: 160mm; }'
+        await frame()
+        await frame()
+        await frame()
+        const sheet = gallery.querySelector('.template-preview-sheet')
+        assert(sheet.querySelectorAll('.matrix-cell').length === expected
+          && editor.querySelectorAll('.matrix-cell').length === expected, '矩阵缩略图和预览的配对规则不一致')
+        assert(sheet.textContent === editor.querySelector('.resume-page').textContent, '矩阵缩略图内容或顺序有误')
+      }
+    } finally {
+      probe.remove()
+      thumbnail.unmount()
+      gallery.remove()
+    }
+    await checkToolbars()
+    let currentTemplateId = 'classic'
+    async function openPicker() {
+      root.render(createElement(ThemePickerModal, {
+        open: true,
+        currentTemplateId,
+        onSelect: (id) => { currentTemplateId = id },
+        onClose: () => root.render(null),
+      }))
+      await frame()
+      await frame()
+      const filters = [...document.querySelectorAll('.template-filters button')]
+      assert(filters.map((button) => button.textContent).join() === '简约,商务,现代,双栏,创意,专业', '主题分类不正确')
+      return filters
+    }
+    const filters = await openPicker()
+    assert(filters[1].ariaPressed === 'true', '未打开经典蓝线所在的商务分类')
+    filters[0].click()
+    await frame()
+    document.querySelector('.template-card:has([data-template-id="urban"])').click()
+    await frame()
+    assert(currentTemplateId === 'urban', '选择主题未生效')
+    const reopened = await openPicker()
+    assert(reopened[0].ariaPressed === 'true', '重开后未定位到所选主题分类')
+    const selected = document.querySelector('.template-card.is-selected')
+    const bounds = document.querySelector('.template-gallery-grid').getBoundingClientRect()
+    const card = selected.getBoundingClientRect()
+    assert(selected === document.activeElement && selected.querySelector('[data-template-id="urban"]')
+      && card.top < bounds.bottom && card.bottom > bounds.top, '所选主题卡片未获得焦点或不可见')
+    result.textContent = '通过 ' + count + ' 组排版测试、响应式工具栏和主题库定位测试'
+  } catch (error) {
+    result.textContent = String(error)
+    throw error
+  } finally {
+    root.unmount()
+  }
+</script>
+</html>

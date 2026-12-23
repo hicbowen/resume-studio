@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildAiOptimizationPrompt, parseAiOptimizationResult } from '../src/resume/ai.ts'
-import { createBlankResume, hasResumeContent } from '../src/resume/model.ts'
-import { arePagesEqual, paginateMeasuredBlocks } from '../src/resume/pagination.ts'
+import { createBlankResume, hasEntryContent, hasResumeContent, resumeTemplateIds } from '../src/resume/model.ts'
+import { resumeTemplatePresets, readableAccent, themeCategories } from '../src/resume/templates.ts'
+import { columnFor, combineColumns, isShortSection, paginateMeasuredBlocks, pairAdjacent } from '../src/resume/pagination.ts'
 import { sampleResume } from '../src/resume/sample.ts'
 import {
   normalizeResumeData,
@@ -246,27 +247,100 @@ test('parseAiOptimizationResult extracts JSON from conversational prose, tolerat
 
 test('paginateMeasuredBlocks splits across pages and breaks oversized blocks into overflow parts', () => {
   const blocks = [
-    { key: 'profile', overflowPartCount: 0 },
-    { key: 'exp-1', overflowPartCount: 3 },
-    { key: 'skills', overflowPartCount: 0 },
+    { block: 'profile', height: 200 },
+    { block: 'exp-1', height: 1200 },
+    { block: 'skills', height: 150 },
   ]
-  const normalHeights = new Map([
-    ['profile', 200],
-    ['exp-1', 1200], // exceeds 900 available height -> split into 3 parts
-    ['skills', 150],
-  ])
-  const partHeights = new Map([
-    ['exp-1::part::0', 400],
-    ['exp-1::part::1', 400],
-    ['exp-1::part::2', 400],
-  ])
-
-  const pages = paginateMeasuredBlocks(blocks, normalHeights, partHeights, 900, 20)
+  const pages = paginateMeasuredBlocks(blocks, 900, 20, (block, remaining) => {
+    assert.equal(block, 'exp-1')
+    assert.equal(remaining, 680)
+    return [0, 1, 2].map((n) => ({ block: `exp-1::part::${n}`, height: 400 }))
+  })
   assert.deepEqual(pages, [
     ['profile', 'exp-1::part::0'],
     ['exp-1::part::1', 'exp-1::part::2'],
     ['skills'],
   ])
-  assert.equal(arePagesEqual(pages, [['profile', 'exp-1::part::0'], ['exp-1::part::1', 'exp-1::part::2'], ['skills']]), true)
-  assert.equal(arePagesEqual(pages, [['profile']]), false)
+})
+
+test('all 21 presets round-trip without changing content, order or visibility', () => {
+  assert.deepEqual(resumeTemplateIds.slice(0, 11), [
+    'classic', 'gray-band', 'editorial', 'navy-ribbon', 'blue-dotted', 'ice-band',
+    'emerald-line', 'ledger', 'swiss-grid', 'executive-signature', 'data-impact',
+  ])
+  assert.equal(new Set(resumeTemplateIds).size, 21)
+  assert.deepEqual(resumeTemplatePresets.map((theme) => theme.id), resumeTemplateIds)
+  assert.deepEqual(new Set(resumeTemplatePresets.map((theme) => theme.category)), new Set(Object.keys(themeCategories)))
+  assert.equal(normalizeResumeData({ ...sampleResume, templateId: undefined }).templateId, 'classic')
+  for (const templateId of resumeTemplateIds) {
+    const data = {
+      ...sampleResume, templateId,
+      sectionOrder: [...sampleResume.sectionOrder].reverse(),
+      visibility: { ...sampleResume.visibility, projects: false },
+    }
+    const json = serializeResumeDocument({ name: '主题测试', data })
+    assert.deepEqual(parseResumeImport(json, '').data, data)
+  }
+})
+
+test('sidebar placement preserves the order within each column and keeps custom sections in the main flow', () => {
+  const order = ['profile', 'language', 'experience', 'education', 'custom', 'skills', 'certification'] as const
+  assert.deepEqual(order.filter((kind) => columnFor('sidebar-left', kind) === 'sidebar'), ['profile', 'language', 'skills', 'certification'])
+  assert.deepEqual(order.filter((kind) => columnFor('sidebar-right', kind) === 'main'), ['profile', 'experience', 'custom'])
+  assert.ok(order.every((kind) => columnFor('section-columns', kind) === 'main'))
+})
+
+test('custom accents have contrast on white, tinted surfaces and behind sidebar text', () => {
+  assert.equal(readableAccent('#263746'), '#263746')
+  assert.equal(readableAccent('#315e9c'), '#315e9c')
+  for (const color of ['#ffffff', '#ffff80', '#0ffaff', '#eeeeee', '#00ff00', '#ff6655']) {
+    const ink = readableAccent(color)
+    const channels = [1, 3, 5].map((i) => Number.parseInt(ink.slice(i, i + 2), 16) / 255)
+    const [r, g, b] = channels.map((v) => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    const inkLuminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    for (const surface of [1, 0.9, 0.7874]) {
+      assert.ok((surface + 0.05) / (inkLuminance + 0.05) >= 4.5, color)
+    }
+    assert.equal(readableAccent(ink), ink)
+  }
+})
+
+test('independent columns can finish on either side without repeating earlier blocks', () => {
+  const pages = paginateMeasuredBlocks(
+    [45, 45, 90, 100].map((height, block) => ({ block, height })),
+    100, 10, () => assert.fail('an intact block fits on a new page'),
+  )
+  assert.deepEqual(pages, [[0, 1], [2], [3]])
+  assert.deepEqual(combineColumns(pages, [[4]]), [
+    { main: [0, 1], sidebar: [4] }, { main: [2], sidebar: [] }, { main: [3], sidebar: [] },
+  ])
+  assert.deepEqual(combineColumns([], pages).map(({ sidebar }) => sidebar), pages)
+  assert.deepEqual(paginateMeasuredBlocks([], 100, 10, () => []), [[]])
+})
+
+test('matrix pairs only consecutive eligible sections, skipping oversized and unpaired sections', () => {
+  const sections = ['skills', 'experience', 'education', 'award', 'language', 'custom', 'certification'] as const
+  const rows = pairAdjacent([...sections], (kind) => isShortSection(kind) && kind !== 'education')
+  assert.deepEqual(rows, [['skills'], ['experience'], ['education'], ['award', 'language'], ['custom'], ['certification']])
+  assert.deepEqual(rows.flat(), sections)
+})
+
+test('empty editor rows have no printable content, while partial rows are retained', () => {
+  const blank = createBlankResume()
+  const work = { id: 'w', company: '', location: '', role: '  ', startDate: '', endDate: '', highlights: [' ', ''] }
+  const project = { id: 'p', name: '', role: '', link: ' ', startDate: '', endDate: '', highlights: [] }
+  const school = { id: 's', school: '', degree: '', major: '', startDate: '', endDate: '', details: '\n' }
+  const extra = { id: 'e', title: '', subtitle: '', time: '', description: ' ' }
+  blank.experience.push(work)
+  blank.projects.push(project)
+  blank.education.push(school)
+  blank.modules.push({ id: 'notes', kind: 'custom', title: '附注', items: [extra] })
+  blank.sectionOrder.push('notes')
+  const original = structuredClone(blank)
+  assert.equal(hasResumeContent(blank), false)
+  assert.deepEqual(blank, original)
+  assert.ok([
+    { ...work, highlights: ['只填要点'] }, { ...project, link: 'example.org' },
+    { ...school, details: '只填详情' }, { ...extra, time: '2025' },
+  ].every(hasEntryContent))
 })

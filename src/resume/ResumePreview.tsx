@@ -1,7 +1,8 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   accentColorPresets,
-  resumeSectionOrder,
+  coreSectionTitles,
+  hasEntryContent,
   type CoreResumeSection,
   type EducationItem,
   type ExperienceItem,
@@ -12,19 +13,11 @@ import {
   type ResumeTemplateId,
   type ResumeTypographyScale,
 } from './model'
-import { arePagesEqual, paginateMeasuredBlocks } from './pagination'
-import { getResumeTemplate } from './templates'
+import { columnFor, combineColumns, isShortSection, paginateMeasuredBlocks, pairAdjacent, type Column, type SectionKind } from './pagination'
+import { splitBlock } from './splitBlock'
+import { getResumeTemplate, readableAccent, type ResumeLayout } from './templates'
 import { sampleResume } from './sample'
-
-type Block = { key: string; sectionId: string; content: ReactNode; overflowParts?: ReactNode[] }
-
-const sectionNames: Record<CoreResumeSection, string> = {
-  summary: '个人简介',
-  experience: '工作经历',
-  projects: '项目经历',
-  education: '教育背景',
-  skills: '专业技能',
-} as const
+import { Icon } from '../components/Icon'
 
 const typographyOptions: Array<{ value: ResumeTypographyScale; label: string }> = [
   { value: 1, label: '更小一点' },
@@ -51,7 +44,7 @@ function SectionTitle({ children, ordinal }: { children: ReactNode; ordinal: num
 }
 
 function formatPeriod(start: string, end: string) {
-  return [start, end].filter(Boolean).join(' — ')
+  return [start, end].filter((date) => date.trim()).join(' — ')
 }
 
 function HighlightText({ text, emphasizeMetrics }: { text: string; emphasizeMetrics: boolean }) {
@@ -80,167 +73,95 @@ function HighlightList({ items, emphasizeMetrics = false }: { items: string[]; e
   )
 }
 
-function ExperienceEntry({ item, emphasizeMetrics = false }: { item: ExperienceItem; emphasizeMetrics?: boolean }) {
+function Entry({ title, subtitle, period, children }: {
+  title: string
+  subtitle: ReactNode
+  period: string
+  children: ReactNode
+}) {
+  const dated = Boolean(period.trim())
   return (
-    <article className="resume-entry">
-      <div className="resume-entry-heading">
-        <div>
-          <h3>{item.role || '职位名称'}</h3>
-          <p className="resume-entry-subtitle">{[item.company, item.location].filter(Boolean).join(' · ')}</p>
+    <article className="resume-entry" data-dated={dated || undefined}>
+      {(title.trim() || subtitle || dated) && (
+        <div className="resume-entry-heading">
+          {/* The splitter consumes DOM order. Keep dates ahead of wrapping links. */}
+          {dated && <span className="resume-period">{period}<span className="date-dot" aria-hidden="true" /></span>}
+          <div>
+            {title.trim() && <h3>{title}</h3>}
+            {subtitle && <p className="resume-entry-subtitle">{subtitle}</p>}
+          </div>
         </div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
-      <HighlightList items={item.highlights} emphasizeMetrics={emphasizeMetrics} />
+      )}
+      {children}
     </article>
   )
 }
 
-function experienceOverflowParts(item: ExperienceItem, emphasizeMetrics = false): ReactNode[] {
-  const parts: ReactNode[] = [
-    <article className="resume-entry" key="heading">
-      <div className="resume-entry-heading">
-        <div><h3>{item.role || '职位名称'}</h3><p className="resume-entry-subtitle">{[item.company, item.location].filter(Boolean).join(' · ')}</p></div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
-    </article>,
-  ]
-  item.highlights.map((highlight) => highlight.trim()).filter(Boolean).forEach((highlight, index) => {
-    parts.push(<article className="resume-entry resume-entry-fragment" key={`highlight-${index}`}><ul className="resume-highlights"><li><HighlightText text={highlight} emphasizeMetrics={emphasizeMetrics} /></li></ul></article>)
-  })
-  return parts
-}
-
-function ProjectEntry({ item, emphasizeMetrics = false }: { item: ProjectItem; emphasizeMetrics?: boolean }) {
+function ExperienceEntry({ item, emphasizeMetrics }: { item: ExperienceItem; emphasizeMetrics: boolean }) {
   return (
-    <article className="resume-entry">
-      <div className="resume-entry-heading">
-        <div>
-          <h3>{item.name || '项目名称'}</h3>
-          <p className="resume-entry-subtitle">{[item.role, item.link].filter(Boolean).join(' · ')}</p>
-        </div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
+    <Entry
+      title={item.role}
+      subtitle={[item.company, item.location].filter((part) => part.trim()).join(' · ')}
+      period={formatPeriod(item.startDate, item.endDate)}
+    >
       <HighlightList items={item.highlights} emphasizeMetrics={emphasizeMetrics} />
-    </article>
+    </Entry>
   )
 }
 
-function projectOverflowParts(item: ProjectItem, emphasizeMetrics = false): ReactNode[] {
-  const parts: ReactNode[] = [
-    <article className="resume-entry" key="heading">
-      <div className="resume-entry-heading">
-        <div><h3>{item.name || '项目名称'}</h3><p className="resume-entry-subtitle">{[item.role, item.link].filter(Boolean).join(' · ')}</p></div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
-    </article>,
-  ]
-  item.highlights.map((highlight) => highlight.trim()).filter(Boolean).forEach((highlight, index) => {
-    parts.push(<article className="resume-entry resume-entry-fragment" key={`highlight-${index}`}><ul className="resume-highlights"><li><HighlightText text={highlight} emphasizeMetrics={emphasizeMetrics} /></li></ul></article>)
-  })
-  return parts
+function ProjectEntry({ item, emphasizeMetrics }: { item: ProjectItem; emphasizeMetrics: boolean }) {
+  const subtitle = item.link.trim()
+    ? <>{item.role.trim() && `${item.role} · `}<span className="resume-project-link">{item.link}</span></>
+    : item.role.trim()
+  return (
+    <Entry title={item.name} subtitle={subtitle} period={formatPeriod(item.startDate, item.endDate)}>
+      <HighlightList items={item.highlights} emphasizeMetrics={emphasizeMetrics} />
+    </Entry>
+  )
 }
 
 function EducationEntry({ item }: { item: EducationItem }) {
   return (
-    <article className="resume-entry">
-      <div className="resume-entry-heading">
-        <div>
-          <h3>{item.school || '学校名称'}</h3>
-          <p className="resume-entry-subtitle">{[item.degree, item.major].filter(Boolean).join(' · ')}</p>
-        </div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
+    <Entry
+      title={item.school}
+      subtitle={[item.degree, item.major].filter((part) => part.trim()).join(' · ')}
+      period={formatPeriod(item.startDate, item.endDate)}
+    >
       {item.details.trim() && <p className="resume-entry-details">{item.details}</p>}
-    </article>
+    </Entry>
   )
-}
-
-function educationOverflowParts(item: EducationItem): ReactNode[] {
-  const parts: ReactNode[] = [
-    <article className="resume-entry" key="heading">
-      <div className="resume-entry-heading">
-        <div><h3>{item.school || '学校名称'}</h3><p className="resume-entry-subtitle">{[item.degree, item.major].filter(Boolean).join(' · ')}</p></div>
-        <span className="resume-period">{formatPeriod(item.startDate, item.endDate)}</span>
-      </div>
-    </article>,
-  ]
-  if (item.details.trim()) parts.push(<article className="resume-entry" key="details"><p className="resume-entry-details">{item.details}</p></article>)
-  return parts
 }
 
 function ModuleEntry({ item }: { item: ResumeModuleItem }) {
   return (
-    <article className="resume-entry">
-      <div className="resume-entry-heading">
-        <div>
-          <h3>{item.title || '条目名称'}</h3>
-          {item.subtitle && <p className="resume-entry-subtitle">{item.subtitle}</p>}
-        </div>
-        {item.time && <span className="resume-period">{item.time}</span>}
-      </div>
+    <Entry title={item.title} subtitle={item.subtitle.trim()} period={item.time}>
       {item.description.trim() && <p className="resume-entry-details">{item.description}</p>}
-    </article>
+    </Entry>
   )
 }
 
-function moduleOverflowParts(item: ResumeModuleItem): ReactNode[] {
-  const parts: ReactNode[] = [
-    <article className="resume-entry" key="heading">
-      <div className="resume-entry-heading">
-        <div><h3>{item.title || '条目名称'}</h3>{item.subtitle && <p className="resume-entry-subtitle">{item.subtitle}</p>}</div>
-        {item.time && <span className="resume-period">{item.time}</span>}
-      </div>
-    </article>,
-  ]
-  item.description.split('\n').map((line) => line.trim()).filter(Boolean).forEach((line, index) => {
-    parts.push(<article className="resume-entry resume-entry-fragment" key={`description-${index}`}><p className="resume-entry-details">{line}</p></article>)
-  })
-  return parts
-}
-
-function appendEntryBlocks<T extends { id: string }>(
-  blocks: Block[],
-  key: string,
-  title: string,
-  items: T[],
-  renderEntry: (item: T) => ReactNode,
-  renderOverflowParts: (item: T) => ReactNode[],
-  ordinal: number,
-) {
-  if (!items.length) return
-  const [first, ...rest] = items
-  const firstParts = renderOverflowParts(first)
-  blocks.push({
-    key: `${key}-first`,
-    sectionId: key,
-    content: <section className="resume-section-group"><SectionTitle ordinal={ordinal}>{title}</SectionTitle>{renderEntry(first)}</section>,
-    overflowParts: [<section className="resume-section-group" key="heading"><SectionTitle ordinal={ordinal}>{title}</SectionTitle>{firstParts[0]}</section>, ...firstParts.slice(1)],
-  })
-  rest.forEach((item) => blocks.push({ key: `${key}-${item.id}`, sectionId: key, content: renderEntry(item), overflowParts: renderOverflowParts(item) }))
-}
-
-function buildBlocks(data: ResumeData): Block[] {
-  const blocks: Block[] = []
-  const profile = data.profile
-  const emphasizeMetrics = data.templateId === 'data-impact'
-  const contacts = [
+function profileHeader(profile: ResumeData['profile'], part: 'all' | 'name' | 'contacts') {
+  const showName = part !== 'contacts' && Boolean(profile.fullName.trim() || profile.headline.trim())
+  const contacts = part === 'name' ? [] : [
     { label: '邮箱', value: profile.email },
     { label: '电话', value: profile.phone },
     { label: '城市', value: profile.location },
     { label: '网站', value: profile.website },
-  ].filter((contact) => contact.value)
-
-  blocks.push({
-    key: 'profile',
-    sectionId: 'profile',
-    content: (
-      <header className={`resume-header${profile.avatarDataUrl && profile.showAvatar ? ' has-avatar' : ''}`}>
-        <div className="resume-header-top">
+  ].filter((contact) => contact.value.trim())
+  const avatar = part !== 'name' && profile.showAvatar && profile.avatarDataUrl
+  if (!showName && !contacts.length && !avatar) return null
+  return (
+    <header className="resume-header">
+      <div className="resume-header-top">
+        {avatar && <img className="resume-avatar" src={avatar} alt="个人头像" />}
+        {(showName || contacts.length > 0) && (
           <div className="resume-header-info">
-            <div className="resume-name-group">
-              <h1>{profile.fullName || '你的姓名'}</h1>
-              {profile.headline && <p>{profile.headline}</p>}
-            </div>
+            {showName && (
+              <div className="resume-name-group">
+                {profile.fullName.trim() && <h1>{profile.fullName}</h1>}
+                {profile.headline.trim() && <p>{profile.headline}</p>}
+              </div>
+            )}
             {contacts.length > 0 && (
               <div className="resume-contact-list">
                 {contacts.map((contact) => (
@@ -252,99 +173,239 @@ function buildBlocks(data: ResumeData): Block[] {
               </div>
             )}
           </div>
-          {profile.avatarDataUrl && profile.showAvatar && <img className="resume-avatar" src={profile.avatarDataUrl} alt="个人头像" />}
-        </div>
-      </header>
-    ),
-  })
-
-  data.sectionOrder.forEach((section) => {
-    if (data.visibility[section] === false) return
-    const ordinal = blocks.filter((block) => block.key.endsWith('-first') || block.key === 'summary' || block.key === 'skills').length + 1
-    if (section === 'summary' && data.summary.trim()) {
-      blocks.push({
-        key: 'summary',
-        sectionId: 'summary',
-        content: <section className="resume-section-group"><SectionTitle ordinal={ordinal}>{sectionNames.summary}</SectionTitle><p className="resume-summary">{data.summary}</p></section>,
-      })
-    }
-    if (section === 'experience') {
-      appendEntryBlocks(blocks, 'experience', sectionNames.experience, data.experience, (item) => <ExperienceEntry item={item} emphasizeMetrics={emphasizeMetrics} />, (item) => experienceOverflowParts(item, emphasizeMetrics), ordinal)
-    }
-    if (section === 'projects') {
-      appendEntryBlocks(blocks, 'projects', sectionNames.projects, data.projects, (item) => <ProjectEntry item={item} emphasizeMetrics={emphasizeMetrics} />, (item) => projectOverflowParts(item, emphasizeMetrics), ordinal)
-    }
-    if (section === 'education') {
-      appendEntryBlocks(blocks, 'education', sectionNames.education, data.education, (item) => <EducationEntry item={item} />, educationOverflowParts, ordinal)
-    }
-    if (section === 'skills' && data.skills.some((skill) => skill.trim())) {
-      blocks.push({
-        key: 'skills',
-        sectionId: 'skills',
-        content: (
-          <section className="resume-section-group">
-            <SectionTitle ordinal={ordinal}>{sectionNames.skills}</SectionTitle>
-            <div className="resume-skill-list">{data.skills.filter((skill) => skill.trim()).map((skill, index) => <span key={`${index}-${skill}`}>{skill}</span>)}</div>
-          </section>
-        ),
-      })
-    }
-    if (!resumeSectionOrder.includes(section as CoreResumeSection)) {
-      const module = data.modules.find((item) => item.id === section)
-      if (module) appendEntryBlocks(blocks, module.id, module.title, module.items, (item) => <ModuleEntry item={item} />, moduleOverflowParts, ordinal)
-    }
-  })
-  return blocks
-}
-
-function PaginatedBlocks({
-  blocks,
-  pageKeys,
-  onSelectSection,
-}: {
-  blocks: Block[]
-  pageKeys: string[]
-  onSelectSection?: (sectionId: string) => void
-}) {
-  const byKey = new Map(blocks.map((block) => [block.key, block]))
-  return pageKeys.map((key) => {
-    const fragmentMarker = '::part::'
-    const partIndex = key.includes(fragmentMarker) ? Number(key.split(fragmentMarker).at(-1)) : -1
-    const blockKey = partIndex >= 0 ? key.slice(0, key.lastIndexOf(fragmentMarker)) : key
-    const block = byKey.get(blockKey)
-    const content = partIndex >= 0 ? block?.overflowParts?.[partIndex] : block?.content
-    if (!block || !content) return null
-    return (
-      <div
-        className="resume-block"
-        data-block-key={key}
-        data-section-id={onSelectSection ? block.sectionId : undefined}
-        key={key}
-        onClick={onSelectSection ? () => {
-          if (window.getSelection()?.toString()) return
-          onSelectSection(block.sectionId)
-        } : undefined}
-        title={onSelectSection ? '点击跳转到左侧对应编辑区' : undefined}
-      >
-        {content}
+        )}
       </div>
-    )
+    </header>
+  )
+}
+
+type Block = {
+  key: string
+  sectionId: string
+  content?: ReactNode
+  cells?: Block[][]
+  fragment?: HTMLElement
+}
+type Sheet = Record<Column, Block[]>
+type Layout = Sheet & { candidates: Map<string, Block[]> }
+
+function buildLayout(data: ResumeData): Layout {
+  const layout = getResumeTemplate(data.templateId).layout
+  const result: Layout = { main: [], sidebar: [], candidates: new Map() }
+  const { profile } = data
+  const separateContacts = layout === 'sidebar-right'
+  const header = profileHeader(profile, separateContacts ? 'name' : 'all')
+  if (header) result[columnFor(layout, 'profile')].push({ key: 'profile', sectionId: 'profile', content: header })
+  const contacts = separateContacts && profileHeader(profile, 'contacts')
+  if (contacts) result.sidebar.push({ key: 'contacts', sectionId: 'profile', content: contacts })
+
+  const emphasizeMetrics = data.templateId === 'data-impact'
+  let ordinal = 0
+  for (const id of data.sectionOrder) {
+    if (data.visibility[id] === false) continue
+    let kind: SectionKind = id as CoreResumeSection
+    let title = coreSectionTitles[kind]
+    let entries: ReactNode[]
+    switch (id) {
+      case 'summary':
+        if (!data.summary.trim()) continue
+        entries = [<p key="summary" className="resume-summary">{data.summary}</p>]
+        break
+      case 'experience':
+        entries = data.experience.filter(hasEntryContent).map((item) => <ExperienceEntry key={item.id} item={item} emphasizeMetrics={emphasizeMetrics} />)
+        break
+      case 'projects':
+        entries = data.projects.filter(hasEntryContent).map((item) => <ProjectEntry key={item.id} item={item} emphasizeMetrics={emphasizeMetrics} />)
+        break
+      case 'education':
+        entries = data.education.filter(hasEntryContent).map((item) => <EducationEntry key={item.id} item={item} />)
+        break
+      case 'skills': {
+        const skills = data.skills.filter((skill) => skill.trim())
+        if (!skills.length) continue
+        entries = [<div key="skills" className="resume-skill-list">{skills.map((skill, index) => <span key={index}>{skill}</span>)}</div>]
+        break
+      }
+      default: {
+        const module = data.modules.find((item) => item.id === id)
+        if (!module) continue
+        kind = module.kind
+        title = module.title
+        entries = module.items.filter(hasEntryContent).map((item) => <ModuleEntry key={item.id} item={item} />)
+      }
+    }
+    if (!entries.length) continue
+    ordinal += 1
+    const blocks = entries.map((entry, index) => ({
+      key: `section-${ordinal}-${index}`,
+      sectionId: id,
+      content: index ? entry : (
+        <section className="resume-section-group">
+          <SectionTitle ordinal={ordinal}>{title}</SectionTitle>
+          {entry}
+        </section>
+      ),
+    }))
+    result[columnFor(layout, kind)].push(...blocks)
+    if (layout === 'mixed-columns' && isShortSection(kind)) result.candidates.set(id, blocks)
+  }
+  return result
+}
+
+function matrixRows(layout: Layout, fits: (id: string) => boolean): Block[] {
+  if (!layout.candidates.size) return layout.main
+  const sections = Array.from(new Set(layout.main.map((block) => block.sectionId)))
+  return pairAdjacent(sections, (id) => layout.candidates.has(id) && fits(id)).flatMap((ids): Block[] => {
+    if (ids.length === 1) return layout.main.filter((block) => block.sectionId === ids[0])
+    const cells = ids.map((id) => layout.candidates.get(id)!)
+    return [{ key: `row-${cells[0][0].key}`, sectionId: '', cells }]
   })
 }
 
-// Thumbnails share the real sheet markup and styles, so the gallery cannot drift
-// from the exported resume. Build metric-emphasized blocks specifically for data-impact.
-const defaultThumbnailBlocks = buildBlocks(sampleResume)
-const metricThumbnailBlocks = buildBlocks({ ...sampleResume, templateId: 'data-impact' })
+type SelectSection = (sectionId: string) => void
 
-export function ResumeTemplateThumbnail({ templateId }: { templateId: ResumeTemplateId }) {
-  const blocks = templateId === 'data-impact' ? metricThumbnailBlocks : defaultThumbnailBlocks
+function MatrixCell({ blocks, onSelect }: { blocks: Block[]; onSelect?: SelectSection }) {
   return (
-    <div className="resume-page template-preview-sheet" data-template-id={templateId}>
-      <div className="page-content">
-        {blocks.map((block) => <div className="resume-block" key={block.key}>{block.content}</div>)}
+    <div className="matrix-cell" data-cell={blocks[0].sectionId}>
+      <Blocks blocks={blocks} onSelect={onSelect} />
+    </div>
+  )
+}
+
+function Blocks({ blocks, onSelect }: { blocks: Block[]; onSelect?: SelectSection }) {
+  return blocks.map(({ key, sectionId, content, cells, fragment }) => (
+    <div
+      className={cells ? 'resume-block matrix-row' : 'resume-block'}
+      data-block-key={key}
+      data-section-id={onSelect && sectionId ? sectionId : undefined}
+      key={key}
+      onClick={onSelect && sectionId ? () => {
+        if (!window.getSelection()?.toString()) onSelect(sectionId)
+      } : undefined}
+      title={onSelect && sectionId ? '点击跳转到左侧对应编辑区' : undefined}
+      ref={fragment ? (node) => {
+        if (node) node.replaceChildren(...Array.from(fragment.childNodes, (child) => child.cloneNode(true)))
+      } : undefined}
+    >
+      {cells ? cells.map((cell) => <MatrixCell key={cell[0].key} blocks={cell} onSelect={onSelect} />) : content}
+    </div>
+  ))
+}
+
+function SheetContent({ layout, sheet, candidates, onSelect }: {
+  layout: ResumeLayout
+  sheet: Sheet
+  candidates?: Map<string, Block[]>
+  onSelect?: SelectSection
+}) {
+  const sidebar = (
+    <div className="resume-sidebar">
+      <div className="page-content" data-column="sidebar"><Blocks blocks={sheet.sidebar} onSelect={onSelect} /></div>
+    </div>
+  )
+  return (
+    <>
+      {layout === 'sidebar-left' && sidebar}
+      <div className="page-content" data-column="main">
+        <Blocks blocks={sheet.main} onSelect={onSelect} />
+        {candidates && Array.from(candidates, ([id, blocks]) => <MatrixCell key={id} blocks={blocks} />)}
+      </div>
+      {layout === 'sidebar-right' && sidebar}
+    </>
+  )
+}
+
+function measureColumn(content: HTMLElement, blocks: Block[], cells = new Map<string, number>()) {
+  const height = content.getBoundingClientRect().height
+  const gap = Number.parseFloat(getComputedStyle(content).rowGap) || 0
+  const nodes = new Map(Array.from(content.querySelectorAll<HTMLElement>(':scope > .resume-block'), (node) => [node.dataset.blockKey, node]))
+  const measured = blocks.map((block) => ({
+    block,
+    height: block.cells
+      ? Math.max(...block.cells.map((cell) => cells.get(cell[0].sectionId)!))
+      : nodes.get(block.key)!.getBoundingClientRect().height,
+  }))
+  return paginateMeasuredBlocks(measured, height, gap, (block, remaining) =>
+    splitBlock(nodes.get(block.key)!, height, remaining).map((part, i) => ({
+      block: { key: `${block.key}-part-${i}`, sectionId: block.sectionId, fragment: part.content },
+      height: part.height,
+    })),
+  )
+}
+
+function measureSheet(page: HTMLElement, layout: Layout) {
+  const main = page.querySelector<HTMLElement>('[data-column="main"]')!
+  const sidebar = page.querySelector<HTMLElement>('[data-column="sidebar"]')
+  const height = main.getBoundingClientRect().height
+  if (!height) return
+  const cells = new Map(Array.from(main.querySelectorAll<HTMLElement>(':scope > .matrix-cell'),
+    (node) => [node.dataset.cell!, node.getBoundingClientRect().height]))
+  const rows = matrixRows(layout, (id) => (cells.get(id) ?? Infinity) <= height / 2)
+  return combineColumns(measureColumn(main, rows, cells), sidebar ? measureColumn(sidebar, layout.sidebar) : [])
+}
+
+// Measure at unscaled A4 size for both the editor and gallery. Only the
+// visible first page is scaled down for the thumbnail.
+function useMeasuredSheets(data: ResumeData) {
+  const layout = useMemo(() => buildLayout(data), [data])
+  const layoutType = getResumeTemplate(data.templateId).layout
+  const typographyScale = data.typographyScale ?? 3
+  const density = data.density ?? 'normal'
+  const accentColor = data.accentColor ?? ''
+  const fontScaleFactors = [1.02, 1.06, 1.1, 1.14, 1.18]
+  const [pages, setPages] = useState<Sheet[]>([layout])
+  const measurementPageRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    const page = measurementPageRef.current
+    if (!page) return
+    const paginate = () => {
+      const next = measureSheet(page, layout)
+      if (next) setPages(next)
+    }
+    paginate()
+    const observer = new ResizeObserver(paginate)
+    page.querySelectorAll('.page-content, .page-content > *').forEach((element) => observer.observe(element))
+    document.fonts.addEventListener('loadingdone', paginate)
+    page.addEventListener('load', paginate, true)
+    return () => {
+      observer.disconnect()
+      document.fonts.removeEventListener('loadingdone', paginate)
+      page.removeEventListener('load', paginate, true)
+    }
+  }, [layout, typographyScale, density])
+
+  const pageStyle = {
+    '--resume-base-font-size': `${11.5 * fontScaleFactors[typographyScale - 1]}px`,
+    ...(accentColor ? { '--resume-accent-override': readableAccent(accentColor) } : {}),
+  } as CSSProperties
+
+  const pageProps = {
+    'data-template-id': data.templateId,
+    'data-density': density,
+    'data-custom-accent': accentColor ? 'true' : undefined,
+    style: pageStyle,
+  }
+  const measurement = (
+    <div className="measurement-stage" aria-hidden="true">
+      <div className="resume-page" {...pageProps} ref={measurementPageRef}>
+        <SheetContent layout={layoutType} sheet={layout} candidates={layout.candidates} />
       </div>
     </div>
+  )
+  return { pages, pageProps, layoutType, measurement, measurementPageRef }
+}
+
+export function ResumeTemplateThumbnail({ templateId }: { templateId: ResumeTemplateId }) {
+  const sample = useMemo(() => ({ ...sampleResume, templateId }), [templateId])
+  const { pages, pageProps, layoutType, measurement } = useMeasuredSheets(sample)
+  return (
+    <>
+      <div className="resume-page template-preview-sheet" {...pageProps}>
+        <SheetContent layout={layoutType} sheet={pages[0]} />
+      </div>
+      {measurement}
+    </>
   )
 }
 
@@ -363,71 +424,45 @@ export default function ResumePreview({
   onOpenThemePicker: () => void
   onSelectSection?: (sectionId: string) => void
 }) {
-  const deferredData = useDeferredValue(data)
-  const blocks = useMemo(() => buildBlocks(deferredData), [deferredData])
-  const typographyScale = data.typographyScale ?? 3
-  const density = data.density ?? 'normal'
-  const accentColor = data.accentColor ?? ''
-  const fontScaleFactors = [1.02, 1.06, 1.1, 1.14, 1.18]
-  const [pages, setPages] = useState<string[][]>(() => [blocks.map((block) => block.key)])
-  const measurementContentRef = useRef<HTMLDivElement>(null)
-  const measurementPageRef = useRef<HTMLDivElement>(null)
+  const { pages, pageProps, layoutType, measurement, measurementPageRef } = useMeasuredSheets(useDeferredValue(data))
+  const { typographyScale, density, accentColor } = data
   const viewportRef = useRef<HTMLDivElement>(null)
-  const accentMenuRef = useRef<HTMLDivElement>(null)
-  const [accentMenuOpen, setAccentMenuOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const [openPicker, setOpenPicker] = useState<'accent' | 'typography' | null>(null)
   const [fitScale, setFitScale] = useState(0.76)
   const [manualScale, setManualScale] = useState<number | null>(null)
   const scale = manualScale ?? fitScale
 
   useEffect(() => {
-    if (!accentMenuOpen) return
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !accentMenuRef.current?.contains(event.target)) setAccentMenuOpen(false)
+    if (!openPicker) return
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !pickerRef.current?.contains(event.target)) setOpenPicker(null)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setAccentMenuOpen(false)
+      if (event.key !== 'Escape') return
+      pickerRef.current?.querySelector('button')?.focus()
+      setOpenPicker(null)
     }
-    document.addEventListener('pointerdown', closeOnPointerDown)
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('focusin', closeOutside)
     window.addEventListener('keydown', closeOnEscape)
     return () => {
-      document.removeEventListener('pointerdown', closeOnPointerDown)
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('focusin', closeOutside)
       window.removeEventListener('keydown', closeOnEscape)
     }
-  }, [accentMenuOpen])
-
-  useLayoutEffect(() => {
-    const content = measurementContentRef.current
-    if (!content) return
-    const paginate = () => {
-      const availableHeight = content.getBoundingClientRect().height
-      if (availableHeight <= 0) return
-      const gap = Number.parseFloat(getComputedStyle(content).rowGap) || 14
-      const normalHeights = new Map(Array.from(content.querySelectorAll<HTMLElement>('[data-measure-key]'))
-        .map((element) => [element.dataset.measureKey ?? '', element.getBoundingClientRect().height] as const))
-      const partHeights = new Map(Array.from(content.querySelectorAll<HTMLElement>('[data-fragment-key]'))
-        .map((element) => [element.dataset.fragmentKey ?? '', element.getBoundingClientRect().height] as const))
-
-      const blockSpecs = blocks.map((block) => ({
-        key: block.key,
-        overflowPartCount: block.overflowParts?.length ?? 0,
-      }))
-      const nextPages = paginateMeasuredBlocks(blockSpecs, normalHeights, partHeights, availableHeight, gap)
-      setPages((current) => arePagesEqual(current, nextPages) ? current : nextPages)
-    }
-    paginate()
-    const observer = new ResizeObserver(paginate)
-    observer.observe(content)
-    content.querySelectorAll<HTMLElement>('[data-measure-key], [data-fragment-key]').forEach((element) => observer.observe(element))
-    let disposed = false
-    document.fonts.ready.then(() => { if (!disposed) paginate() })
-    return () => { disposed = true; observer.disconnect() }
-  }, [blocks, typographyScale, density, deferredData.templateId])
+  }, [openPicker])
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current
     const page = measurementPageRef.current
     if (!viewport || !page) return
+    let lastWidth = viewport.clientWidth
     const resizeObserver = new ResizeObserver(() => {
+      if (lastWidth !== viewport.clientWidth) {
+        lastWidth = viewport.clientWidth
+        setOpenPicker(null)
+      }
       const pageWidth = page.getBoundingClientRect().width
       if (pageWidth <= 0) return
       const styles = window.getComputedStyle(viewport)
@@ -437,41 +472,34 @@ export default function ResumePreview({
     })
     resizeObserver.observe(viewport)
     return () => resizeObserver.disconnect()
-  }, [])
+  }, [measurementPageRef])
 
   const scaleStyle = { '--page-scale': scale } as CSSProperties
-  const pageStyle = {
-    '--resume-base-font-size': `${11.5 * fontScaleFactors[typographyScale - 1]}px`,
-    ...(accentColor ? { '--resume-accent-override': accentColor } : {}),
-  } as CSSProperties
-  const existingKeys = new Set(blocks.flatMap((block) => [block.key, ...(block.overflowParts ?? []).map((_, index) => `${block.key}::part::${index}`)]))
-
   return (
     <div className="preview-workspace">
       <div className="preview-toolbar">
-        <div className="preview-metadata">
+        <div className="theme-controls">
           <button type="button" className="template-picker-trigger" aria-haspopup="dialog" aria-label={`当前主题：${getResumeTemplate(data.templateId).name}，点击切换`} onClick={onOpenThemePicker}>
-            <span className="template-picker-label">主题</span>
+            <Icon name="layout" size={15} />
             <span className="template-picker-name">{getResumeTemplate(data.templateId).name}</span>
             <svg className="template-picker-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6 3.5 3.5L11.5 6" /></svg>
           </button>
-          <div className="accent-picker" ref={accentMenuRef}>
+          <div className="accent-picker" ref={openPicker === 'accent' ? pickerRef : undefined}>
             <button
               type="button"
               className="accent-picker-trigger"
-              aria-haspopup="true"
-              aria-expanded={accentMenuOpen}
+              aria-expanded={openPicker === 'accent'}
               aria-label="自定义主题强调色"
               title="自定义主题强调色"
-              onClick={() => setAccentMenuOpen((open) => !open)}
+              onClick={() => setOpenPicker(openPicker === 'accent' ? null : 'accent')}
             >
               <span
                 className={`accent-swatch-dot${accentColor ? '' : ' is-default'}`}
                 style={accentColor ? { background: accentColor } : undefined}
               />
-              <span>配色</span>
+              <span className="accent-label">配色</span>
             </button>
-            {accentMenuOpen && (
+            {openPicker === 'accent' && (
               <div className="accent-picker-popover" role="group" aria-label="主题强调色预设">
                 <div className="accent-swatch-grid">
                   {accentColorPresets.map((preset) => (
@@ -482,7 +510,7 @@ export default function ResumePreview({
                       title={preset.label}
                       aria-label={preset.label}
                       aria-pressed={accentColor === preset.value}
-                      onClick={() => { onAccentColorChange(preset.value); setAccentMenuOpen(false) }}
+                      onClick={() => { onAccentColorChange(preset.value); setOpenPicker(null) }}
                     >
                       <span
                         className={`accent-swatch-circle${preset.value ? '' : ' is-default'}`}
@@ -504,67 +532,72 @@ export default function ResumePreview({
               </div>
             )}
           </div>
-          <span className="context-separator" />
-          <span className="preview-page-meta" aria-label={`A4 纵向，${pages.length} 页`}>
-            <span>A4</span><span className="preview-page-meta-dot" aria-hidden="true">·</span><span className="preview-page-count">{pages.length} 页</span>
-          </span>
         </div>
-        <div className="preview-toolbar-actions">
-          <div className="typography-controls" role="group" aria-label="简历字号">
-            <label htmlFor="resume-typography-scale">字号</label>
-            <select
-              id="resume-typography-scale"
-              aria-label="简历字号"
-              value={typographyScale}
-              onChange={(event) => onTypographyScaleChange(Number(event.target.value) as ResumeTypographyScale)}
-            >
-              {typographyOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          <div className="typography-controls" role="group" aria-label="排版间距">
-            <label htmlFor="resume-density">间距</label>
-            <select
-              id="resume-density"
-              aria-label="排版间距"
-              value={density}
-              onChange={(event) => onDensityChange(event.target.value as ResumeDensity)}
-            >
-              {densityOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </div>
-          <span className="preview-control-separator" aria-hidden="true" />
-          <div className="zoom-controls" role="group" aria-label="预览缩放">
-            <div className="zoom-stepper">
-              <button type="button" aria-label="缩小预览" onClick={() => setManualScale(Math.max(0.45, (manualScale ?? fitScale) - 0.08))}>−</button>
-              <output aria-live="polite">{Math.round(scale * 100)}%</output>
-              <button type="button" aria-label="放大预览" onClick={() => setManualScale(Math.min(1.25, (manualScale ?? fitScale) + 0.08))}>+</button>
+        <div className="typography-picker" ref={openPicker === 'typography' ? pickerRef : undefined}>
+          <button
+            className="typography-trigger"
+            type="button"
+            aria-expanded={openPicker === 'typography'}
+            aria-controls="typography-options"
+            onClick={() => setOpenPicker(openPicker === 'typography' ? null : 'typography')}
+          >
+            排版 <Icon name="down" size={14} />
+          </button>
+          <div className="typography-options" id="typography-options">
+            <div className="typography-controls" role="group" aria-label="简历字号">
+              <label htmlFor="resume-typography-scale">字号</label>
+              <select
+                id="resume-typography-scale"
+                aria-label="简历字号"
+                value={typographyScale}
+                onChange={(event) => onTypographyScaleChange(Number(event.target.value) as ResumeTypographyScale)}
+              >
+                {typographyOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <Icon name="down" size={14} />
             </div>
-            <button type="button" className="fit-button" onClick={() => setManualScale(null)}>适合窗口</button>
-            <button
-              type="button"
-              className="mobile-zoom-toggle"
-              onClick={() => setManualScale(manualScale === null ? 1 : null)}
-            >
-              {manualScale === null ? '放大' : '适合'}
-            </button>
+            <div className="typography-controls" role="group" aria-label="排版间距">
+              <label htmlFor="resume-density">间距</label>
+              <select
+                id="resume-density"
+                aria-label="排版间距"
+                value={density}
+                onChange={(event) => onDensityChange(event.target.value as ResumeDensity)}
+              >
+                {densityOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+              </select>
+              <Icon name="down" size={14} />
+            </div>
           </div>
+        </div>
+        <span className="preview-page-meta" aria-label={`A4 纵向，${pages.length} 页`}>
+          <span>A4</span><span className="preview-page-meta-dot" aria-hidden="true">·</span><span className="preview-page-count">{pages.length} 页</span>
+        </span>
+        <div className="zoom-controls" role="group" aria-label="预览缩放">
+          <div className="zoom-stepper">
+            <button type="button" aria-label="缩小预览" onClick={() => setManualScale(Math.max(0.45, (manualScale ?? fitScale) - 0.08))}>−</button>
+            <output aria-live="polite">{Math.round(scale * 100)}%</output>
+            <button type="button" aria-label="放大预览" onClick={() => setManualScale(Math.min(1.25, (manualScale ?? fitScale) + 0.08))}>+</button>
+          </div>
+          <button type="button" className="fit-button" aria-label="适合窗口" title="适合窗口" onClick={() => setManualScale(null)}>
+            <Icon name="fit" size={18} />
+          </button>
+          <button
+            type="button"
+            className="mobile-zoom-toggle"
+            onClick={() => setManualScale(manualScale === null ? 1 : null)}
+          >
+            {manualScale === null ? '放大' : '适合'}
+          </button>
         </div>
       </div>
 
       <div className="preview-scroll" ref={viewportRef}>
         <div className="preview-pages" id="print-area">
-          {pages.map((keys, index) => (
+          {pages.map((sheet, index) => (
             <div className="page-slot" style={scaleStyle} key={`page-${index}`}>
-              <article
-                className="resume-page"
-                data-template-id={deferredData.templateId}
-                data-density={density}
-                data-custom-accent={accentColor ? 'true' : undefined}
-                style={pageStyle}
-              >
-                <div className="page-content">
-                  <PaginatedBlocks blocks={blocks} pageKeys={keys.filter((key) => existingKeys.has(key))} onSelectSection={onSelectSection} />
-                </div>
+              <article className="resume-page" {...pageProps}>
+                <SheetContent layout={layoutType} sheet={sheet} onSelect={onSelectSection} />
                 {pages.length > 1 && (
                   <footer className="resume-page-footer" aria-label={`第 ${index + 1} 页，共 ${pages.length} 页`}>
                     <span>{index + 1} / {pages.length}</span>
@@ -576,26 +609,7 @@ export default function ResumePreview({
         </div>
       </div>
 
-      <div className="measurement-stage" aria-hidden="true">
-        <div
-          className="resume-page"
-          data-template-id={deferredData.templateId}
-          data-density={density}
-          data-custom-accent={accentColor ? 'true' : undefined}
-          ref={measurementPageRef}
-          style={pageStyle}
-        >
-          <div className="page-content" ref={measurementContentRef}>
-            {blocks.map((block) => <div className="resume-block" data-measure-key={block.key} key={block.key}>{block.content}</div>)}
-            <div className="measure-overflow-options">
-              {blocks.flatMap((block) => block.overflowParts?.map((part, index) => {
-                const key = `${block.key}::part::${index}`
-                return <div className="resume-block" data-fragment-key={key} key={key}>{part}</div>
-              }) ?? [])}
-            </div>
-          </div>
-        </div>
-      </div>
+      {measurement}
     </div>
   )
 }

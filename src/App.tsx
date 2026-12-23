@@ -49,6 +49,15 @@ const documentPickerTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', hour12: false,
 })
 
+async function readyToExport() {
+  await document.fonts.ready
+  const images = document.querySelectorAll<HTMLImageElement>('#print-area img')
+  await Promise.all(Array.from(images, (image) => image.decode().catch(() => undefined)))
+  // Let font/image load handlers and the measurement observer commit new pages
+  // before collecting the print area, which can change length during layout.
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+}
+
 function getDocumentPickerLabel(document: { id: string; name: string; updatedAt: string }, documents: Array<{ id: string; name: string; updatedAt: string }>) {
   const name = document.name || '未命名简历'
   const sameName = documents.filter((candidate) => (candidate.name || '未命名简历') === name)
@@ -404,8 +413,9 @@ function AppContent() {
     setNotice('已创建 AI 优化副本，原简历保持不变。')
   }
 
-  function exportPdf() {
+  async function exportPdf() {
     setImportExportOpen(false)
+    await readyToExport()
     const previousTitle = document.title
     const targetTitle = sanitizeFilename(activeDocument?.name || '纸间简历')
     let restored = false
@@ -417,10 +427,8 @@ function AppContent() {
     }
     document.title = targetTitle
     window.addEventListener('afterprint', restoreTitle)
-    window.requestAnimationFrame(() => {
-      window.print()
-      window.setTimeout(restoreTitle, 1500)
-    })
+    window.print()
+    window.setTimeout(restoreTitle, 1500)
   }
 
   async function downloadPng(mode: 'long' | 'pages' = 'long') {
@@ -428,6 +436,7 @@ function AppContent() {
     setPngBusy(true)
     try {
       const { downloadResumePng } = await import('./resume/export')
+      await readyToExport()
       const pages = Array.from(document.querySelectorAll<HTMLElement>('#print-area .resume-page'))
       const name = sanitizeFilename(activeDocument?.name || 'resume')
       await downloadResumePng(pages, name, mode)

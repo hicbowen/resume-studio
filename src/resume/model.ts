@@ -2,7 +2,10 @@ export type CoreResumeSection = 'summary' | 'experience' | 'projects' | 'educati
 export type ResumeTypographyScale = 1 | 2 | 3 | 4 | 5
 export const resumeDensities = ['compact', 'normal', 'relaxed'] as const
 export type ResumeDensity = (typeof resumeDensities)[number]
-export const resumeTemplateIds = ['classic', 'gray-band', 'editorial', 'navy-ribbon', 'blue-dotted', 'ice-band', 'emerald-line', 'ledger', 'swiss-grid', 'executive-signature', 'data-impact'] as const
+export const resumeTemplateIds = [
+  'classic', 'gray-band', 'editorial', 'navy-ribbon', 'blue-dotted', 'ice-band', 'emerald-line', 'ledger', 'swiss-grid', 'executive-signature', 'data-impact',
+  'pure-paper', 'ink-sidebar', 'sand-sidebar', 'engineering', 'chronicle', 'formal-grid', 'studio', 'academic', 'urban', 'matrix',
+] as const
 export type ResumeTemplateId = (typeof resumeTemplateIds)[number]
 export const resumeSectionOrder: CoreResumeSection[] = ['summary', 'experience', 'projects', 'education', 'skills']
 
@@ -130,15 +133,22 @@ export function cloneResumeData(data: ResumeData): ResumeData {
   return JSON.parse(JSON.stringify(data)) as ResumeData
 }
 
+// Editing can leave empty rows with valid IDs. Keep them in the document,
+// but omit them from the rendered sections and their numbering.
+export function hasEntryContent(item: ExperienceItem | ProjectItem | EducationItem | ResumeModuleItem): boolean {
+  return Object.entries(item).some(([field, value]) => field !== 'id' && (
+    Array.isArray(value) ? value.some((line) => line.trim()) : value.trim()
+  ))
+}
+
 export function hasResumeContent(data: ResumeData): boolean {
   return Object.values(data.profile).some((value) => typeof value === 'string' && Boolean(value.trim()))
     || Boolean(data.summary.trim())
-    || data.experience.length > 0
-    || data.projects.length > 0
-    || data.education.length > 0
+    || data.experience.some(hasEntryContent)
+    || data.projects.some(hasEntryContent)
+    || data.education.some(hasEntryContent)
     || data.skills.some((skill) => Boolean(skill.trim()))
-    || data.modules.some((module) => data.sectionOrder.includes(module.id) && module.items.some((item) =>
-      Boolean(item.title.trim() || item.subtitle.trim() || item.time.trim() || item.description.trim())))
+    || data.modules.some((module) => data.sectionOrder.includes(module.id) && module.items.some(hasEntryContent))
 }
 
 export function createBlankResume(): ResumeData {

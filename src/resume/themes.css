@@ -22,7 +22,7 @@
 .resume-header { padding: 0 0 18px; border-bottom: 1px solid var(--resume-rule); }
 .resume-header-top { display: flex; align-items: center; justify-content: space-between; gap: 22px; }
 .resume-header-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 13px; }
-.resume-avatar { width: 25mm; height: 35mm; flex: 0 0 25mm; object-fit: cover; object-position: center; }
+.resume-avatar { order: 1; width: 25mm; height: 35mm; flex: 0 0 25mm; object-fit: cover; object-position: center; }
 .resume-name-group h1 { margin: 0; overflow-wrap: anywhere; color: var(--resume-ink); font-size: 2.45em; line-height: 1.2; font-weight: 700; letter-spacing: .04em; }
 .resume-name-group p { margin: 8px 0 0; overflow-wrap: anywhere; color: var(--resume-accent); font-size: 1.12em; line-height: 1.5; font-weight: 500; letter-spacing: .04em; }
 .resume-contact-list { display: flex; flex-wrap: wrap; gap: 5px 18px; color: var(--resume-muted); font-size: .9em; line-height: 1.6; }
@@ -40,7 +40,7 @@
 .resume-entry-heading > div { min-width: 0; flex: 1; }
 .resume-entry-heading h3 { margin: 0; overflow-wrap: anywhere; color: var(--resume-ink); font-size: 1.075em; line-height: 1.45; font-weight: 650; }
 .resume-entry-subtitle { margin: 3px 0 0; color: var(--resume-muted); overflow-wrap: anywhere; font-size: .93em; line-height: 1.5; }
-.resume-period { max-width: 36%; flex: 0 0 auto; padding-top: 2px; color: var(--resume-muted); font-size: .86em; font-variant-numeric: tabular-nums; line-height: 1.6; overflow-wrap: anywhere; text-align: right; }
+.resume-period { order: 1; max-width: 36%; flex: 0 0 auto; padding-top: 2px; color: var(--resume-muted); font-size: .86em; font-variant-numeric: tabular-nums; line-height: 1.6; overflow-wrap: anywhere; text-align: right; }
 .resume-highlights { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; padding: 0 0 0 15px; color: var(--resume-body); overflow-wrap: anywhere; font-size: 1em; line-height: 1.62; }
 .resume-highlights li { padding-left: 2px; }
 .resume-highlights li::marker { color: var(--resume-accent); font-size: .72em; }
@@ -52,7 +52,7 @@
 /* 01 · Open masthead and a blue tab on a full-width baseline. */
 .resume-page[data-template-id='classic'] .resume-header { border-bottom: 0; padding-bottom: 5px; }
 .resume-page[data-template-id='classic'] .resume-name-group { display: flex; align-items: baseline; flex-wrap: wrap; gap: 9px 20px; }
-.resume-page[data-template-id='classic'] .resume-name-group p { margin: 0; padding-left: 18px; border-left: 1px solid var(--resume-rule); }
+.resume-page[data-template-id='classic'] .resume-name-group h1 + p { margin: 0; padding-left: 18px; border-left: 1px solid var(--resume-rule); }
 .resume-page[data-template-id='classic'] .resume-section-title { align-items: stretch; gap: 0; }
 .resume-page[data-template-id='classic'] .resume-section-title h2 { padding: 0 13px 6px 0; border-bottom: 2px solid var(--resume-accent); }
 .resume-page[data-template-id='classic'] .resume-section-title-rule { align-self: flex-end; }
@@ -73,13 +73,9 @@
 /* 03 · Book typography: centred identity, serif headings, monochrome rules. */
 .resume-page[data-template-id='editorial'] { --resume-accent: #262626; --resume-ink: #262626; --resume-body: #3b3b3b; --resume-muted: #626262; --resume-rule: #929292; --resume-soft: #f6f6f5; --resume-page-gap: 20px; }
 .resume-page[data-template-id='editorial'] .resume-header { border-bottom: 0; padding: 3px 0 8px; }
-.resume-page[data-template-id='editorial'] .resume-header-top { position: relative; justify-content: center; }
-.resume-page[data-template-id='editorial'] .resume-header-info { align-items: center; text-align: center; gap: 14px; }
+.resume-page[data-template-id='editorial'] .resume-header-info { align-items: center; gap: 14px; }
 .resume-page[data-template-id='editorial'] .resume-name-group h1 { font-family: Georgia, 'Songti SC', SimSun, serif; font-size: 2.65em; font-weight: 600; letter-spacing: .13em; }
 .resume-page[data-template-id='editorial'] .resume-name-group p { font-size: 1em; letter-spacing: .13em; }
-.resume-page[data-template-id='editorial'] .resume-header.has-avatar .resume-header-top { min-height: 35mm; }
-.resume-page[data-template-id='editorial'] .resume-header.has-avatar .resume-header-info { padding: 0 30mm; }
-.resume-page[data-template-id='editorial'] .resume-avatar { position: absolute; top: 0; right: 0; }
 .resume-page[data-template-id='editorial'] .resume-contact-list { justify-content: center; gap: 4px 14px; }
 .resume-page[data-template-id='editorial'] .resume-section-title { padding-bottom: 5px; border-bottom: 1px solid var(--resume-accent); }
 .resume-page[data-template-id='editorial'] .resume-section-title h2 { font-family: Georgia, 'Songti SC', SimSun, serif; font-size: 1.22em; letter-spacing: .07em; }
@@ -212,12 +208,150 @@
 .resume-page[data-template-id='data-impact'] .resume-skill-list { gap: 5px 13px; }
 .resume-page[data-template-id='data-impact'] .resume-skill-list span { min-height: 0; padding: 2px 0 3px; border: 0; border-bottom: 1px solid var(--resume-rule); border-radius: 0; background: transparent; }
 
+/* Shared text skills and rules. Keep the rules as DOM boxes for PNG export. */
+.resume-page:where(
+  [data-template-id='pure-paper'], [data-template-id='engineering'], [data-template-id='academic'],
+  [data-template-id='urban'], [data-template-id='chronicle'], [data-template-id='formal-grid'],
+  [data-template-id='studio'], [data-template-id='matrix'], [data-template-id$='-sidebar']
+) .resume-skill-list {
+  gap: 4px 16px;
+  & span { display: block; min-height: 0; padding: 0; border: 0; background: transparent; font-size: .98em; line-height: 1.6; }
+}
+/* Centre the text on the sheet, reserving equal space on both sides only
+   while a portrait is present. Continuation fragments regain the full width. */
+.resume-page:is([data-template-id='pure-paper'], [data-template-id='academic'], [data-template-id='formal-grid'], [data-template-id='editorial']) {
+  & .resume-header-top { display: grid; grid-template-columns: minmax(0, 1fr); }
+  & .resume-header-info { grid-area: 1 / 1; text-align: center; }
+  & .resume-avatar { grid-area: 1 / 1; place-self: start end; }
+  & .resume-avatar + .resume-header-info { padding-inline: 30mm; }
+}
+.resume-page:is([data-template-id='pure-paper'], [data-template-id='academic']) .resume-contact-list { justify-content: center; }
+.resume-page:is([data-template-id='pure-paper'], [data-template-id='engineering'], [data-template-id='academic'], [data-template-id='urban'], [data-template-id$='-sidebar']) .resume-section-title {
+  padding-bottom: 4px; border-bottom: 1px solid var(--resume-rule);
+}
+.resume-page:is([data-template-id='pure-paper'], [data-template-id='engineering'], [data-template-id='academic'], [data-template-id='urban'], [data-template-id='formal-grid'], [data-template-id='studio'], [data-template-id$='-sidebar']) .resume-section-title-rule { display: none; }
+
+/* 12 · 素白简历 */
+.resume-page[data-template-id='pure-paper'] { --resume-accent: #222; --resume-ink: #171717; --resume-body: #222; --resume-muted: #333; --resume-rule: #777; --resume-page-gap: 16px; }
+.resume-page[data-template-id='pure-paper'] .page-content { inset: 16mm 16mm 18mm; }
+.resume-page[data-template-id='pure-paper'] .resume-header { border: 0; padding: 0 0 4px; }
+.resume-page[data-template-id='pure-paper'] .resume-header-info { gap: 8px; }
+.resume-page[data-template-id='pure-paper'] .resume-name-group h1 { font-size: 2.18em; }
+.resume-page[data-template-id='pure-paper'] .resume-name-group p { margin-top: 4px; font-size: 1.04em; }
+.resume-page[data-template-id='pure-paper'] .resume-section-title h2 { letter-spacing: 0; }
+.resume-page[data-template-id='pure-paper'] .resume-section-group { gap: 8px; }
+
+/* 13 & 14 · Both content rectangles are measured independently, including on
+   continuation pages where the full-height rail can be empty. */
+.resume-page[data-template-id='ink-sidebar'] { --resume-accent: #263746; --resume-rule: #b3c0ca; --rail-width: 34%; }
+.resume-page[data-template-id='sand-sidebar'] { --resume-accent: #a08b70; --resume-ink: #40362e; --resume-rule: #d5c9b8; --rail-width: 32%; }
+.resume-sidebar { position: absolute; inset-block: 0; width: var(--rail-width); }
+.resume-page[data-template-id$='-sidebar'] { --column-pad: 10mm; }
+.resume-page[data-template-id='ink-sidebar'] .resume-sidebar { left: 0; background: var(--resume-accent); color: #fff; }
+.resume-page[data-template-id='ink-sidebar'] [data-column='sidebar'] {
+  --resume-ink: #fff; --resume-accent: #fff; --resume-muted: #f0f4f7; --resume-body: #f0f4f7; --resume-rule: #ffffff70;
+}
+.resume-page[data-template-id='sand-sidebar'] .resume-sidebar { right: 0; background: color-mix(in srgb, var(--resume-accent) 17%, white); }
+.resume-page[data-template-id='sand-sidebar'] .resume-section-title h2,
+.resume-page[data-template-id='sand-sidebar'] .resume-name-group p { color: color-mix(in srgb, var(--resume-accent) 64%, #302214); }
+.resume-page[data-template-id='sand-sidebar'] [data-column='sidebar'] { --resume-muted: #574f48; --resume-body: #483e36; --resume-rule: #58472c55; }
+.resume-page[data-template-id$='-sidebar'] .resume-sidebar .page-content { inset-inline: 7.5mm; }
+.resume-sidebar .resume-header { padding: 0; border: 0; }
+.resume-sidebar .resume-header-top { flex-direction: column; align-items: stretch; gap: 17px; }
+.resume-sidebar .resume-avatar { order: -1; align-self: center; width: 31mm; height: 31mm; flex-basis: 31mm; border-radius: 50%; }
+.resume-sidebar .resume-name-group h1 { font-size: 2.25em; }
+.resume-sidebar .resume-contact-list { flex-direction: column; gap: 6px; font-size: .94em; }
+.resume-sidebar .resume-entry-heading, .matrix-cell .resume-entry-heading { flex-direction: column; align-items: stretch; row-gap: 0; }
+.resume-sidebar .resume-period, .matrix-cell .resume-period { display: block; text-align: left; max-width: none; }
+.resume-sidebar .resume-section-title h2 { font-size: 1.08em; }
+.resume-sidebar .resume-skill-list { flex-direction: column; }
+.resume-page[data-template-id$='-sidebar'] .resume-entry-heading { column-gap: 8px; }
+
+/* 15 · 工程手册 */
+.resume-page[data-template-id='engineering'] { --resume-accent: #344554; --resume-rule: #9caebc; --resume-page-gap: 13px; }
+.resume-page[data-template-id='engineering'] .page-content { inset: 12mm 13mm 17mm; }
+.resume-page[data-template-id='engineering'] .resume-header { border-bottom: 2px solid var(--resume-accent); padding-bottom: 10px; }
+.resume-page[data-template-id='engineering'] .resume-header-info { gap: 6px; }
+.resume-page[data-template-id='engineering'] .resume-name-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 15px; }
+.resume-page[data-template-id='engineering'] .resume-name-group h1 { font-size: 2.1em; letter-spacing: 0; }
+.resume-page[data-template-id='engineering'] .resume-name-group p { margin: 0; font-size: 1em; }
+.resume-page[data-template-id='engineering'] .resume-section-title h2 { font-size: 1.09em; letter-spacing: .03em; }
+.resume-page[data-template-id='engineering'] .resume-section-group { gap: 6px; }
+.resume-page[data-template-id='engineering'] .resume-entry { gap: 2px; }
+.resume-page[data-template-id='engineering'] .resume-highlights { gap: 2px; line-height: 1.54; }
+.resume-page[data-template-id='engineering'] .resume-project-link,
+.resume-page[data-template-id='engineering'] .resume-period { color: var(--resume-accent); font-weight: 600; }
+.resume-page[data-template-id='engineering'] .resume-skill-list span { font-size: .92em; }
+
+/* 16 · 岁序履历. The date is a flex item so a wrapping date takes up real height. */
+.resume-page[data-template-id='chronicle'] { --resume-accent: #426f68; --resume-rule: #b3c6c0; --date-track: 35mm; }
+.resume-page[data-template-id='chronicle'] .resume-entry[data-dated] {
+  margin-left: var(--date-track); padding-left: 16px; border-left: 1px solid var(--resume-rule);
+}
+.resume-page[data-template-id='chronicle'] .resume-entry[data-dated] .resume-entry-heading { gap: 13px; }
+.resume-page[data-template-id='chronicle'] .resume-entry[data-dated] .resume-period {
+  order: -1; display: flex; gap: 8px; margin-left: calc(-1 * var(--date-track) - 17px);
+  width: calc(var(--date-track) + 4px); max-width: none; text-align: left; color: var(--resume-accent); font-weight: 600;
+}
+.resume-page[data-template-id='chronicle'] .date-dot { flex: none; margin: .45em 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--resume-accent); }
+
+/* 17 · 方正履历 */
+.resume-page[data-template-id='formal-grid'] { --resume-accent: #48566b; --resume-rule: #bfc8d3; --resume-soft: #e7ebf0; }
+.resume-page[data-template-id='formal-grid'] .resume-header { padding: 0; border: 0; }
+.resume-page[data-template-id='formal-grid'] .resume-name-group h1 { font-size: 2.16em; letter-spacing: .14em; }
+.resume-page[data-template-id='formal-grid'] .resume-name-group p { margin-top: 5px; font-size: 1em; }
+.resume-page[data-template-id='formal-grid'] .resume-contact-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; text-align: left; border-top: 1px solid var(--resume-rule); border-left: 1px solid var(--resume-rule); }
+.resume-page[data-template-id='formal-grid'] .resume-contact-item { padding: 7px 10px; border-bottom: 1px solid var(--resume-rule); border-right: 1px solid var(--resume-rule); }
+.resume-page[data-template-id='formal-grid'] .resume-contact-item:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.resume-page[data-template-id='formal-grid'] .resume-contact-label { display: inline; color: var(--resume-ink); font-weight: 600; }
+.resume-page[data-template-id='formal-grid'] .resume-section-title { padding: 5px 11px; background: var(--resume-soft); }
+
+/* 18 · 创意名片 */
+.resume-page[data-template-id='studio'] { --resume-accent: #bd5c3d; --resume-ink: #312925; --resume-rule: #dbc6bd; border-top: 7px solid var(--resume-accent); }
+.resume-page[data-template-id='studio'] .resume-name-group h1 { font-size: 3.4em; letter-spacing: -.025em; }
+.resume-page[data-template-id='studio'] .resume-avatar { height: 28mm; width: 28mm; flex-basis: 28mm; border-radius: 50%; }
+.resume-page[data-template-id='studio'] .resume-section-title h2 { color: var(--resume-ink); }
+.resume-page[data-template-id='studio'] .resume-section-marker { display: block; width: 15px; height: 9px; flex: none; background: var(--resume-accent); font-size: 0; }
+.resume-page[data-template-id='studio'] .resume-project-link { color: var(--resume-accent); font-weight: 600; }
+
+/* 19 · 学术书简 */
+.resume-page[data-template-id='academic'] { --resume-accent: #303030; --resume-ink: #1c1c1c; --resume-body: #353535; --resume-muted: #515151; --resume-rule: #888; --resume-page-gap: 14px; }
+.resume-page[data-template-id='academic'] .resume-header { padding-bottom: 12px; }
+.resume-page[data-template-id='academic'] .resume-header-info { gap: 8px; }
+.resume-page[data-template-id='academic'] .resume-name-group h1,
+.resume-page[data-template-id='academic'] .resume-section-title h2 { font-family: Georgia, 'Songti SC', SimSun, serif; font-weight: 700; }
+.resume-page[data-template-id='academic'] .resume-section-group { gap: 7px; }
+.resume-page[data-template-id='academic'] .resume-entry-heading h3 { font-weight: 700; }
+.resume-page[data-template-id='academic'] .resume-entry-subtitle { font-family: Georgia, 'Songti SC', SimSun, serif; color: var(--resume-ink); font-size: 1em; font-weight: 600; }
+.resume-page[data-template-id='academic'] .resume-period { font-family: Georgia, 'Songti SC', SimSun, serif; font-size: .95em; }
+.resume-page[data-template-id='academic'] .resume-highlights { gap: 2px; }
+
+/* 20 · 都会留白 */
+.resume-page[data-template-id='urban'] { --resume-accent: #675e83; --resume-rule: #c4bfce; --resume-ink: #332e42; --resume-page-gap: 23px; }
+.resume-page[data-template-id='urban'] .page-content { inset: 19mm 20mm; }
+.resume-page[data-template-id='urban'] .resume-header { padding-bottom: 6px; border: 0; }
+.resume-page[data-template-id='urban'] .resume-name-group h1 { font-size: 3.2em; font-weight: 550; letter-spacing: 0; }
+.resume-page[data-template-id='urban'] .resume-section-title { padding-bottom: 7px; }
+.resume-page[data-template-id='urban'] .resume-section-title h2 { font-size: 1.08em; font-weight: 550; letter-spacing: .15em; }
+.resume-page[data-template-id='urban'] .resume-entry-heading h3 { font-weight: 550; }
+
+/* 21 · 双栏矩阵. Probe cells and final cells have identical content widths. */
+.resume-page[data-template-id='matrix'] { --resume-accent: #386e80; --resume-rule: #c9dbe1; --resume-soft: #edf3f5; --matrix-gap: 6mm; }
+.resume-page[data-template-id='matrix'] .resume-summary { background: var(--resume-soft); padding: 11px 14px; }
+.matrix-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--matrix-gap); }
+.matrix-cell { display: flex; flex-direction: column; gap: var(--resume-page-gap); min-width: 0; padding: 13px; border: 1px solid var(--resume-rule); background: var(--resume-soft); }
+.page-content > .matrix-cell { flex: none; width: calc((100% - var(--matrix-gap)) / 2); }
+.matrix-cell .resume-section-title-rule { display: none; }
+
+.resume-highlights li.is-continuation { list-style: none; }
+.resume-page[data-template-id='ledger'] .resume-section-group.is-continuation > :not(.resume-section-title) { grid-column: 2; }
+
 /* Density presets to help fit content comfortably onto 1–2 pages. */
 .resume-page[data-density='compact'] { --resume-page-gap: 11px; }
 .resume-page[data-density='compact'] .page-content { inset: 11mm 12mm 14mm; }
 .resume-page[data-density='compact'] .resume-header { padding-bottom: 12px; }
 .resume-page[data-density='compact'] .resume-header-info { gap: 8px; }
-.resume-page[data-density='compact'] .resume-section-group { gap: 7px; }
+.resume-page[data-density='compact'] .resume-section-group { row-gap: 7px; }
 .resume-page[data-density='compact'] .resume-entry { gap: 3px; }
 .resume-page[data-density='compact'] .resume-highlights { gap: 2px; line-height: 1.5; }
 .resume-page[data-density='compact'] .resume-summary { line-height: 1.56; }
@@ -226,9 +360,20 @@
 
 .resume-page[data-density='relaxed'] { --resume-page-gap: 22px; }
 .resume-page[data-density='relaxed'] .page-content { inset: 16mm 15mm 20mm; }
-.resume-page[data-density='relaxed'] .resume-section-group { gap: 13px; }
+.resume-page[data-density='relaxed'] .resume-section-group { row-gap: 13px; }
 .resume-page[data-density='relaxed'] .resume-highlights { gap: 6px; line-height: 1.72; }
 .resume-page[data-density='relaxed'] .resume-summary { line-height: 1.8; }
+
+.resume-page[data-density='compact'][data-template-id$='-sidebar'] { --column-pad: 8mm; }
+.resume-page[data-density='relaxed'][data-template-id$='-sidebar'] { --column-pad: 12mm; }
+.resume-page[data-density='relaxed'][data-template-id='urban'] { --resume-page-gap: 26px; }
+.resume-page[data-density='relaxed'][data-template-id='urban'] .page-content { inset: 21mm; }
+
+.resume-page[data-template-id$='-sidebar'] .page-content { inset-inline: var(--column-pad); }
+.resume-page[data-template-id='ink-sidebar'] [data-column='main'],
+.resume-page[data-template-id='ink-sidebar'] .resume-page-footer { left: calc(var(--rail-width) + var(--column-pad)); right: var(--column-pad); }
+.resume-page[data-template-id='sand-sidebar'] [data-column='main'],
+.resume-page[data-template-id='sand-sidebar'] .resume-page-footer { right: calc(var(--rail-width) + var(--column-pad)); left: var(--column-pad); }
 
 /* Optional custom accent override harmonized across all themes. */
 .resume-page[data-template-id][data-custom-accent='true'] {

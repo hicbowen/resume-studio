@@ -474,7 +474,7 @@ export function EditorSidebar({
             <IconButton label="重做 (Ctrl/⌘+Shift+Z)" icon="redo" onClick={onRedo} disabled={!canRedo} />
           </div>
           <button type="button" className="button button-primary" aria-label="AI 优化" title="AI 优化" onClick={onOpenAiWizard}><Icon name="spark" size={14} /><span>AI 优化</span></button>
-          <button type="button" className="button button-secondary" aria-label="调整简历顺序" title="调整简历顺序" onClick={onOpenSectionOrder}><Icon name="grip" size={14} /><span>排序</span></button>
+          <button type="button" className="button button-secondary section-order-trigger" aria-label="调整模块顺序" title="调整模块顺序" onClick={onOpenSectionOrder}><Icon name="sort" size={17} /></button>
         </div>
       </div>
 

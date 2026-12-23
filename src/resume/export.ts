@@ -7,7 +7,12 @@ function rectFor(context: CanvasRenderingContext2D, rect: DOMRect) {
   context.fillRect(rect.left, rect.top, rect.width, rect.height)
 }
 
-function paintElementBox(context: CanvasRenderingContext2D, element: HTMLElement, pageScale: number) {
+function cornerRadius(value: string, rect: DOMRect) {
+  const amount = Number.parseFloat(value) || 0
+  return value.endsWith('%') ? amount * Math.min(rect.width, rect.height) / 100 : amount
+}
+
+function paintElementBox(context: CanvasRenderingContext2D, element: HTMLElement) {
   const style = getComputedStyle(element)
   const rect = element.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
@@ -16,10 +21,10 @@ function paintElementBox(context: CanvasRenderingContext2D, element: HTMLElement
   if (background && background !== 'transparent' && !background.endsWith(', 0)')) {
     context.fillStyle = background
     const radii: [number, number, number, number] = [
-      (Number.parseFloat(style.borderTopLeftRadius) || 0) * pageScale,
-      (Number.parseFloat(style.borderTopRightRadius) || 0) * pageScale,
-      (Number.parseFloat(style.borderBottomRightRadius) || 0) * pageScale,
-      (Number.parseFloat(style.borderBottomLeftRadius) || 0) * pageScale,
+      cornerRadius(style.borderTopLeftRadius, rect),
+      cornerRadius(style.borderTopRightRadius, rect),
+      cornerRadius(style.borderBottomRightRadius, rect),
+      cornerRadius(style.borderBottomLeftRadius, rect),
     ]
     if (radii.some((radius) => radius > 0) && 'roundRect' in context) {
       context.beginPath()
@@ -31,7 +36,7 @@ function paintElementBox(context: CanvasRenderingContext2D, element: HTMLElement
   }
 
   for (const side of ['top', 'right', 'bottom', 'left'] as const) {
-    const width = (Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0) * pageScale
+    const width = (Number.parseFloat(style.getPropertyValue(`border-${side}-width`)) || 0)
     const borderStyle = style.getPropertyValue(`border-${side}-style`)
     if (width <= 0 || borderStyle === 'none' || borderStyle === 'hidden') continue
     const color = style.getPropertyValue(`border-${side}-color`)
@@ -64,7 +69,7 @@ function firstRangeRect(element: Element) {
   return Array.from(range.getClientRects()).find((rect) => rect.width || rect.height)
 }
 
-function paintImages(context: CanvasRenderingContext2D, page: HTMLElement, pageScale: number) {
+function paintImages(context: CanvasRenderingContext2D, page: HTMLElement) {
   for (const image of page.querySelectorAll<HTMLImageElement>('img')) {
     const source = image.currentSrc || image.src
     if (!/^data:image\/(?:jpeg|png|webp);base64,/i.test(source) || !image.naturalWidth || !image.naturalHeight) continue
@@ -77,7 +82,7 @@ function paintImages(context: CanvasRenderingContext2D, page: HTMLElement, pageS
     const sourceX = (image.naturalWidth - sourceWidth) / 2
     const sourceY = (image.naturalHeight - sourceHeight) / 2
     const style = getComputedStyle(image)
-    const radius = (Number.parseFloat(style.borderTopLeftRadius) || 0) * pageScale
+    const radius = cornerRadius(style.borderTopLeftRadius, rect)
 
     context.save()
     context.beginPath()
@@ -143,7 +148,7 @@ function splitTextNodeIntoLineRuns(textNode: Text, range: Range): Array<{ text: 
   return runs
 }
 
-function paintText(context: CanvasRenderingContext2D, page: HTMLElement, pageScale: number) {
+function paintText(context: CanvasRenderingContext2D, page: HTMLElement) {
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   const range = document.createRange()
@@ -162,7 +167,11 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement, pageSca
       continue
     }
 
-    const fontSize = (Number.parseFloat(style.fontSize) || 10) * pageScale
+    const fontSize = Number.parseFloat(style.fontSize)
+    if (!fontSize) {
+      node = walker.nextNode()
+      continue
+    }
     const letterSpacing = Number.parseFloat(style.letterSpacing) || 0
     context.fillStyle = style.color
     context.font = `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`
@@ -197,9 +206,10 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement, pageSca
     const firstLine = firstRangeRect(item)
     if (!firstLine) continue
     const style = getComputedStyle(item)
+    if (style.listStyleType === 'none') continue
     const marker = getComputedStyle(item, '::marker')
-    const fontSize = (Number.parseFloat(style.fontSize) || 9) * pageScale
-    const markerSize = (Number.parseFloat(marker.fontSize) || 9) * pageScale
+    const fontSize = (Number.parseFloat(style.fontSize) || 9)
+    const markerSize = (Number.parseFloat(marker.fontSize) || 9)
     context.fillStyle = marker.color || style.color
     context.font = `${style.fontStyle} ${style.fontWeight} ${markerSize}px ${style.fontFamily}`
     context.textBaseline = 'alphabetic'
@@ -209,9 +219,22 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement, pageSca
   }
 }
 
+// The mobile editor keeps the preview offscreen and hidden. Read its original
+// A4 coordinates synchronously, restoring the preview before the next paint.
 function rasterizePage(page: HTMLElement, resolution: number) {
+  const { transform, visibility } = page.style
+  try {
+    page.style.transform = 'none'
+    page.style.visibility = 'visible'
+    return paintPage(page, resolution)
+  } finally {
+    page.style.transform = transform
+    page.style.visibility = visibility
+  }
+}
+
+function paintPage(page: HTMLElement, resolution: number) {
   const pageRect = page.getBoundingClientRect()
-  const pageScale = page.offsetWidth ? pageRect.width / page.offsetWidth : 1
   if (page.offsetWidth <= 0 || page.offsetHeight <= 0 || pageRect.width <= 0 || pageRect.height <= 0) {
     throw new Error('简历页面尚未完成排版，请切换到预览视图后再试。')
   }
@@ -221,8 +244,9 @@ function rasterizePage(page: HTMLElement, resolution: number) {
   const context = canvas.getContext('2d')
   if (!context) throw new Error('无法创建图片画布。')
 
-  const transformScale = resolution / pageScale
-  context.setTransform(transformScale, 0, 0, transformScale, -pageRect.left * transformScale, -pageRect.top * transformScale)
+  const scaleX = canvas.width / pageRect.width
+  const scaleY = canvas.height / pageRect.height
+  context.setTransform(scaleX, 0, 0, scaleY, -pageRect.left * scaleX, -pageRect.top * scaleY)
   context.save()
   context.beginPath()
   context.rect(pageRect.left, pageRect.top, pageRect.width, pageRect.height)
@@ -231,9 +255,9 @@ function rasterizePage(page: HTMLElement, resolution: number) {
   rectFor(context, pageRect)
 
   const elements = [page, ...Array.from(page.querySelectorAll<HTMLElement>('*'))]
-  elements.forEach((element) => paintElementBox(context, element, pageScale))
-  paintImages(context, page, pageScale)
-  paintText(context, page, pageScale)
+  elements.forEach((element) => paintElementBox(context, element))
+  paintImages(context, page)
+  paintText(context, page)
   context.restore()
   return canvas
 }
@@ -252,15 +276,6 @@ async function triggerCanvasDownload(canvas: HTMLCanvasElement, filename: string
 
 export async function downloadResumePng(pages: HTMLElement[], filename: string, mode: PngExportMode = 'long') {
   if (!pages.length) throw new Error('没有可导出的简历页面。')
-  if ('fonts' in document) await document.fonts.ready
-  await Promise.all(
-    pages.flatMap((page) =>
-      Array.from(page.querySelectorAll<HTMLImageElement>('img')).map((image) =>
-        image.decode().catch(() => undefined),
-      ),
-    ),
-  )
-
   const baseName = filename || 'resume'
 
   if (mode === 'pages' || pages.length === 1) {

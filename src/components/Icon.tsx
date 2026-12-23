@@ -16,6 +16,9 @@ export type IconName =
   | 'spark'
   | 'close'
   | 'grip'
+  | 'sort'
+  | 'layout'
+  | 'fit'
   | 'undo'
   | 'redo'
   | 'printer'
@@ -39,6 +42,9 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
     check: <path d="m5 12 4 4L19 6" />,
     spark: <><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z" /><path d="m19 14 1.2 2.8L23 18l-2.8 1.2L19 22l-1.2-2.8L15 18l2.8-1.2L19 14Z" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
+    sort: <path d="M4 6h9M4 12h7M4 18h5M17 4v16m-3-3 3 3 3-3" />,
+    layout: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M10 9v11" /></>,
+    fit: <path d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4M8 12h8m-6-2-2 2 2 2m4-4 2 2-2 2" />,
     grip: <path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01" strokeWidth={3} />,
     undo: <><path d="M9 14 4 9l5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" /></>,
     redo: <><path d="m15 14 5-5-5-5" /><path d="M4 20v-7a4 4 0 0 1 4-4h12" /></>,
