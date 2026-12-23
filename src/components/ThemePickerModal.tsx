@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { ResumeTemplateThumbnail } from '../resume/ResumePreview'
 import { getResumeTemplate, resumeTemplatePresets, themeCategories, type ThemeCategory } from '../resume/templates'
-import type { ResumeTemplateId } from '../resume/model'
+import type { ResumeFontFamily, ResumeTemplateId } from '../resume/model'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
 
 export default function ThemePickerModal({
   open,
   currentTemplateId,
+  fontFamily,
   onSelect,
   onClose,
 }: {
   open: boolean
   currentTemplateId: ResumeTemplateId
+  fontFamily: ResumeFontFamily
   onSelect: (templateId: ResumeTemplateId) => void
   onClose: () => void
 }) {
@@ -64,7 +66,7 @@ export default function ThemePickerModal({
             }}
           >
             <div className="template-preview-stage" aria-hidden="true">
-              <ResumeTemplateThumbnail templateId={template.id} />
+              <ResumeTemplateThumbnail templateId={template.id} fontFamily={fontFamily} />
             </div>
             <span className="template-card-copy">
               <span className="template-card-title">

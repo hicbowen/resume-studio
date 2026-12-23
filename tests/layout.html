@@ -7,17 +7,19 @@
 <div id="root"></div>
 <script type="module">
   import { createElement } from 'react'
+  import { flushSync } from 'react-dom'
   import { createRoot } from 'react-dom/client'
   import ResumePreview, { ResumeTemplateThumbnail } from '../src/resume/ResumePreview.tsx'
+  import { readyToExport } from '../src/resume/fonts.ts'
   import ThemePickerModal from '../src/components/ThemePickerModal.tsx'
   import { EditorSidebar } from '../src/components/EditorSidebar.tsx'
-  import { createBlankResume, resumeTemplateIds } from '../src/resume/model.ts'
+  import { createBlankResume, resumeFonts, resumeTemplateIds } from '../src/resume/model.ts'
   import { sampleResume } from '../src/resume/sample.ts'
   import '../src/index.css'
   import '../src/App.css'
   import '../src/resume/themes.css'
 
-  // Run in a real browser with system fonts. No workspace or storage access.
+  // Run in a real browser with self-hosted fonts. No workspace or storage access.
   const root = createRoot(document.querySelector('#root'))
   const result = document.querySelector('#result')
   let count = 0
@@ -26,13 +28,25 @@
     if (!ok) throw new Error(reason)
   }
   async function check(data, expectedCells = 0) {
-    const verify = (ok, reason) => assert(ok, [data.templateId, data.density, reason].join(' / '))
-    root.render(createElement(ResumePreview, { key: ++count, data, onSelectSection: () => {} }))
+    const verify = (ok, reason) => assert(ok, [data.templateId, data.fontFamily, data.density, reason].join(' / '))
+    flushSync(() => root.render(createElement(ResumePreview, { key: ++count, data, onSelectSection: () => {} })))
     await frame()
-    await document.fonts.ready
-    await frame()
-    await frame()
+    verify(await readyToExport(), '等待字体和分页超时')
+    verify(document.fonts.status === 'loaded', '字体仍在加载')
     const preview = document.querySelector('#print-area')
+    const sample = preview.querySelector('.resume-page')
+    const stage = document.querySelector('.measurement-stage .resume-page')
+    const family = getComputedStyle(sample).fontFamily
+    verify(family === getComputedStyle(stage).fontFamily, '预览和测量字体不同')
+    const primary = { sans: 'Noto Sans SC Variable', serif: 'Noto Serif SC Variable', modern: 'Inter Variable', system: 'PingFang SC' }[data.fontFamily]
+    if (primary) verify(family.replace(/["']/g, '').startsWith(primary), '用户字体覆盖失败')
+    const title = sample.querySelector('h1')
+    if (title && data.fontFamily === 'theme' && data.templateId === 'emerald-line') {
+      verify(family.includes('Noto Sans SC') && getComputedStyle(title).fontFamily.includes('Noto Serif SC'), '主题标题字体有误')
+    }
+    if (title && data.fontFamily === 'system' && ['editorial', 'academic'].includes(data.templateId)) {
+      verify(getComputedStyle(title).fontFamily.startsWith('Georgia'), '旧简历衬线标题改变')
+    }
     verify(preview.querySelector('.resume-page')?.dataset.templateId === data.templateId, '主题未更新')
     verify(preview.querySelectorAll('.matrix-cell').length === expectedCells, '短模块配对有误')
     for (const page of preview.querySelectorAll('.resume-page')) {
@@ -82,13 +96,13 @@
       await frame()
       await frame()
     }
-    for (const width of [320, 499, 500, 649, 650, 799, 800, 900]) {
+    for (const width of [320, 499, 500, 649, 650, 799, 800, 879, 880, 900]) {
       await resize(width)
       const verify = (ok, reason) => assert(ok, width + 'px / ' + reason)
-      const compact = width >= 500 && width < 650
+      const compact = width < 800
       verify(toolbar.offsetWidth === width && toolbar.scrollWidth <= width, '工具栏横向溢出')
       verify(toolbar.offsetHeight === (width < 500 ? 92 : 56), '工具栏高度异常')
-      verify(visible('.accent-label') === (width < 500 || width >= 800), '配色标签错误')
+      verify(visible('.accent-label') === (width < 500 || width >= 880), '配色标签错误')
       verify(visible('.typography-trigger') === compact && visible('#resume-density') !== compact, '排版入口错误')
       verify(visible('.mobile-zoom-toggle') === (width < 500) && visible('.fit-button') === (width >= 500), '缩放入口错误')
       const controls = [...toolbar.children].map((el) => el.getBoundingClientRect())
@@ -99,7 +113,7 @@
       if (compact) {
         trigger.click()
         await frame()
-        verify(visible('#resume-typography-scale') && visible('#resume-density'), '排版菜单未展开')
+        verify(visible('#resume-font') && visible('#resume-typography-scale') && visible('#resume-density'), '排版菜单未展开')
         get('#resume-density').focus()
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
         await frame()
@@ -124,14 +138,16 @@
     await resize(500)
     trigger.click()
     await frame()
-    await resize(650)
+    await resize(800)
     assert(trigger.ariaExpanded === 'false' && visible('#resume-density'), '跨断点后排版菜单状态错误')
     host.style.width = ''
   }
 
   try {
     for (const templateId of resumeTemplateIds) {
-      await check({ ...sampleResume, templateId }, templateId === 'matrix' ? 2 : 0)
+      for (const fontFamily of Object.keys(resumeFonts)) {
+        await check({ ...sampleResume, templateId, fontFamily }, templateId === 'matrix' ? 2 : 0)
+      }
     }
     for (const templateId of ['ink-sidebar', 'sand-sidebar', 'chronicle', 'matrix', 'ledger']) {
       for (const density of ['compact', 'relaxed']) {
@@ -153,6 +169,14 @@
         }
       }
     }
+    for (const family of ['Noto Sans SC Variable', 'Noto Serif SC Variable', 'Inter Variable']) {
+      const faces = [...document.fonts].filter((face) => face.family.replace(/["']/g, '') === family)
+      assert(faces.some((f) => f.status === 'loaded') && faces.some((f) => f.status === 'unloaded'), family + ' 未正确分片加载')
+      assert(!faces.some((f) => f.status === 'error'), family + ' 字体请求失败')
+    }
+    const rare = '𠮷 龘 A/B Test · 2026'
+    const mixed = await check({ ...sampleResume, templateId: 'ink-sidebar', fontFamily: 'modern', summary: rare.repeat(500) })
+    assert(mixed.children.length > 1 && mixed.textContent.includes('𠮷'), '混排长文本或生僻字丢失')
     // A light custom colour must work as both ink and panel background.
     const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
     function luminance(cssColor) {
@@ -249,12 +273,12 @@
 
     // Increase only the half-width probe height, then restore it. Both surfaces
     // must remeasure and make the same decision without remounting.
-    const editor = await check({ ...sampleResume, templateId: 'matrix' }, 2)
+    const editor = await check({ ...sampleResume, templateId: 'matrix', fontFamily: 'serif' }, 2)
     const gallery = document.createElement('div')
     gallery.className = 'template-preview-stage'
     document.body.append(gallery)
     const thumbnail = createRoot(gallery)
-    thumbnail.render(createElement(ResumeTemplateThumbnail, { templateId: 'matrix' }))
+    thumbnail.render(createElement(ResumeTemplateThumbnail, { templateId: 'matrix', fontFamily: 'serif' }))
     const probe = document.createElement('style')
     document.head.append(probe)
     try {
@@ -266,6 +290,8 @@
         const sheet = gallery.querySelector('.template-preview-sheet')
         assert(sheet.querySelectorAll('.matrix-cell').length === expected
           && editor.querySelectorAll('.matrix-cell').length === expected, '矩阵缩略图和预览的配对规则不一致')
+        assert(getComputedStyle(sheet).fontFamily === getComputedStyle(editor.querySelector('.resume-page')).fontFamily,
+          '缩略图没有沿用自选字体')
         assert(sheet.textContent === editor.querySelector('.resume-page').textContent, '矩阵缩略图内容或顺序有误')
       }
     } finally {

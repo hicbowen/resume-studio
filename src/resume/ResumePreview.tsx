@@ -8,6 +8,8 @@ import {
   type ExperienceItem,
   type ProjectItem,
   type ResumeData,
+  resumeFonts,
+  type ResumeFontFamily,
   type ResumeDensity,
   type ResumeModuleItem,
   type ResumeTemplateId,
@@ -348,7 +350,10 @@ function measureSheet(page: HTMLElement, layout: Layout) {
 // visible first page is scaled down for the thumbnail.
 function useMeasuredSheets(data: ResumeData) {
   const layout = useMemo(() => buildLayout(data), [data])
-  const layoutType = getResumeTemplate(data.templateId).layout
+  const theme = getResumeTemplate(data.templateId)
+  const layoutType = theme.layout
+  const bodyFont = data.fontFamily === 'theme' ? theme.bodyFont ?? 'sans' : data.fontFamily
+  const headingFont = data.fontFamily === 'theme' ? theme.headingFont : undefined
   const typographyScale = data.typographyScale ?? 3
   const density = data.density ?? 'normal'
   const accentColor = data.accentColor ?? ''
@@ -376,6 +381,8 @@ function useMeasuredSheets(data: ResumeData) {
   }, [layout, typographyScale, density])
 
   const pageStyle = {
+    '--resume-body-font': `var(--font-${bodyFont})`,
+    '--resume-heading-font': headingFont ? `var(--font-${headingFont})` : undefined,
     '--resume-base-font-size': `${11.5 * fontScaleFactors[typographyScale - 1]}px`,
     ...(accentColor ? { '--resume-accent-override': readableAccent(accentColor) } : {}),
   } as CSSProperties
@@ -383,6 +390,7 @@ function useMeasuredSheets(data: ResumeData) {
   const pageProps = {
     'data-template-id': data.templateId,
     'data-density': density,
+    'data-font': data.fontFamily,
     'data-custom-accent': accentColor ? 'true' : undefined,
     style: pageStyle,
   }
@@ -396,8 +404,8 @@ function useMeasuredSheets(data: ResumeData) {
   return { pages, pageProps, layoutType, measurement, measurementPageRef }
 }
 
-export function ResumeTemplateThumbnail({ templateId }: { templateId: ResumeTemplateId }) {
-  const sample = useMemo(() => ({ ...sampleResume, templateId }), [templateId])
+export function ResumeTemplateThumbnail({ templateId, fontFamily = 'theme' }: { templateId: ResumeTemplateId; fontFamily?: ResumeFontFamily }) {
+  const sample = useMemo(() => ({ ...sampleResume, templateId, fontFamily }), [templateId, fontFamily])
   const { pages, pageProps, layoutType, measurement } = useMeasuredSheets(sample)
   return (
     <>
@@ -412,6 +420,7 @@ export function ResumeTemplateThumbnail({ templateId }: { templateId: ResumeTemp
 export default function ResumePreview({
   data,
   onTypographyScaleChange,
+  onFontFamilyChange,
   onDensityChange,
   onAccentColorChange,
   onOpenThemePicker,
@@ -419,12 +428,14 @@ export default function ResumePreview({
 }: {
   data: ResumeData
   onTypographyScaleChange: (scale: ResumeTypographyScale) => void
+  onFontFamilyChange: (font: ResumeFontFamily) => void
   onDensityChange: (density: ResumeDensity) => void
   onAccentColorChange: (color: string) => void
   onOpenThemePicker: () => void
   onSelectSection?: (sectionId: string) => void
 }) {
-  const { pages, pageProps, layoutType, measurement, measurementPageRef } = useMeasuredSheets(useDeferredValue(data))
+  const previewData = useDeferredValue(data)
+  const { pages, pageProps, layoutType, measurement, measurementPageRef } = useMeasuredSheets(previewData)
   const { typographyScale, density, accentColor } = data
   const viewportRef = useRef<HTMLDivElement>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
@@ -544,6 +555,14 @@ export default function ResumePreview({
             排版 <Icon name="down" size={14} />
           </button>
           <div className="typography-options" id="typography-options">
+            <div className="typography-controls">
+              <label htmlFor="resume-font">字体</label>
+              <select id="resume-font" aria-label="简历字体" value={data.fontFamily}
+                onChange={(event) => onFontFamilyChange(event.target.value as ResumeFontFamily)}>
+                {Object.entries(resumeFonts).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <Icon name="down" size={14} />
+            </div>
             <div className="typography-controls" role="group" aria-label="简历字号">
               <label htmlFor="resume-typography-scale">字号</label>
               <select
@@ -593,7 +612,7 @@ export default function ResumePreview({
       </div>
 
       <div className="preview-scroll" ref={viewportRef}>
-        <div className="preview-pages" id="print-area">
+        <div className="preview-pages" id="print-area" aria-busy={previewData !== data}>
           {pages.map((sheet, index) => (
             <div className="page-slot" style={scaleStyle} key={`page-${index}`}>
               <article className="resume-page" {...pageProps}>

@@ -148,6 +148,14 @@ function splitTextNodeIntoLineRuns(textNode: Text, range: Range): Array<{ text: 
   return runs
 }
 
+// Range rectangles include the font's ascent and descent. Use the selected
+// face's metrics for the baseline instead of a fixed system-font ratio.
+function baseline(context: CanvasRenderingContext2D, fontSize: number) {
+  const metrics = context.measureText('M')
+  const offset = (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2
+  return Number.isFinite(offset) ? offset : fontSize * 0.32
+}
+
 function paintText(context: CanvasRenderingContext2D, page: HTMLElement) {
   const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -180,12 +188,13 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement) {
     context.direction = style.direction === 'rtl' ? 'rtl' : 'ltr'
     if ('letterSpacing' in context) context.letterSpacing = '0px'
 
+    const fontOffset = baseline(context, fontSize)
     // Use fast line-run rendering when tracking is normal; fall back to grapheme
     // coordinates for tracked headings so Canvas never overflows DOM boundaries.
     if (Math.abs(letterSpacing) < 0.05) {
       const runs = splitTextNodeIntoLineRuns(textNode, range)
       for (const run of runs) {
-        const baselineOffset = (run.rect.height - fontSize) / 2 + fontSize * 0.82
+        const baselineOffset = run.rect.height / 2 + fontOffset
         context.fillText(run.text, run.rect.left, run.rect.top + baselineOffset, run.rect.width + 1)
       }
     } else {
@@ -195,7 +204,7 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement) {
         range.setEnd(textNode, index + segment.length)
         const rect = range.getBoundingClientRect()
         if (!rect.width || !rect.height) continue
-        const baselineOffset = (rect.height - fontSize) / 2 + fontSize * 0.82
+        const baselineOffset = rect.height / 2 + fontOffset
         context.fillText(segment, rect.left, rect.top + baselineOffset)
       }
     }
@@ -215,7 +224,7 @@ function paintText(context: CanvasRenderingContext2D, page: HTMLElement) {
     context.textBaseline = 'alphabetic'
     context.textAlign = 'left'
     if ('letterSpacing' in context) context.letterSpacing = '0px'
-    context.fillText('•', firstLine.left - fontSize * 0.95, firstLine.top + (firstLine.height - fontSize) / 2 + fontSize * 0.82)
+    context.fillText('•', firstLine.left - fontSize * 0.95, firstLine.top + firstLine.height / 2 + baseline(context, markerSize))
   }
 }
 

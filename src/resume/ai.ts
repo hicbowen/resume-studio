@@ -125,6 +125,7 @@ function validateAndCoerceAiResume(value: unknown, source: ResumeData): ResumeDa
     visibility: source.visibility,
     sectionOrder: source.sectionOrder,
     typographyScale: source.typographyScale,
+    fontFamily: source.fontFamily,
     density: source.density,
     accentColor: source.accentColor,
     templateId: source.templateId,

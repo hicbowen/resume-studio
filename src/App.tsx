@@ -5,6 +5,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { Icon } from './components/Icon'
 import { Modal } from './components/Modal'
 import type { GuideTab } from './components/GuideModal'
+import { readyToExport, retryFailedFonts } from './resume/fonts'
 import { useWorkspace } from './hooks/useWorkspace'
 import ResumePreview from './resume/ResumePreview'
 import {
@@ -48,15 +49,6 @@ const documentPickerUpdatedAtFormatter = new Intl.DateTimeFormat('zh-CN', {
 const documentPickerTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', hour12: false,
 })
-
-async function readyToExport() {
-  await document.fonts.ready
-  const images = document.querySelectorAll<HTMLImageElement>('#print-area img')
-  await Promise.all(Array.from(images, (image) => image.decode().catch(() => undefined)))
-  // Let font/image load handlers and the measurement observer commit new pages
-  // before collecting the print area, which can change length during layout.
-  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-}
 
 function getDocumentPickerLabel(document: { id: string; name: string; updatedAt: string }, documents: Array<{ id: string; name: string; updatedAt: string }>) {
   const name = document.name || '未命名简历'
@@ -122,6 +114,16 @@ function AppContent() {
   const pendingFocusSectionRef = useRef<string | null>(null)
 
   const anyModalOpen = documentManagerOpen || themePickerOpen || sectionOrderOpen || modulePickerOpen || aiWizardOpen || clipboardImportOpen || Boolean(guideTab) || Boolean(pendingDeleteDoc) || Boolean(pendingWorkspaceImport)
+
+  useEffect(() => {
+    const warn = () => setNotice('部分字体加载失败，预览和导出将使用备用字体。')
+    document.fonts.addEventListener('loadingerror', warn)
+    window.addEventListener('online', retryFailedFonts)
+    return () => {
+      document.fonts.removeEventListener('loadingerror', warn)
+      window.removeEventListener('online', retryFailedFonts)
+    }
+  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -415,7 +417,7 @@ function AppContent() {
 
   async function exportPdf() {
     setImportExportOpen(false)
-    await readyToExport()
+    if (!await readyToExport()) return setNotice('字体或排版仍在加载，请稍后重试，或切换为系统默认字体。')
     const previousTitle = document.title
     const targetTitle = sanitizeFilename(activeDocument?.name || '纸间简历')
     let restored = false
@@ -436,7 +438,7 @@ function AppContent() {
     setPngBusy(true)
     try {
       const { downloadResumePng } = await import('./resume/export')
-      await readyToExport()
+      if (!await readyToExport()) return setNotice('字体或排版仍在加载，请稍后重试，或切换为系统默认字体。')
       const pages = Array.from(document.querySelectorAll<HTMLElement>('#print-area .resume-page'))
       const name = sanitizeFilename(activeDocument?.name || 'resume')
       await downloadResumePng(pages, name, mode)
@@ -567,6 +569,7 @@ function AppContent() {
           <ResumePreview
             data={data}
             onTypographyScaleChange={(typographyScale: ResumeTypographyScale) => updateData((current) => ({ ...current, typographyScale }), { discrete: true })}
+            onFontFamilyChange={(fontFamily) => updateData((current) => ({ ...current, fontFamily }), { discrete: true })}
             onDensityChange={(density: ResumeDensity) => updateData((current) => ({ ...current, density }), { discrete: true })}
             onAccentColorChange={(accentColor: string) => updateData((current) => ({ ...current, accentColor }), { discrete: true })}
             onOpenThemePicker={() => setThemePickerOpen(true)}
@@ -583,6 +586,7 @@ function AppContent() {
           <ThemePickerModal
             open={themePickerOpen}
             currentTemplateId={data.templateId}
+            fontFamily={data.fontFamily}
             onSelect={(templateId: ResumeTemplateId) => updateData((current) => ({ ...current, templateId }), { discrete: true })}
             onClose={() => setThemePickerOpen(false)}
           />

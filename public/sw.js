@@ -1,4 +1,4 @@
-const CACHE_NAME = 'resume-studio-v1'
+const CACHE_NAME = 'resume-studio-v2'
 const APP_SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest']
 
 self.addEventListener('install', (event) => {
@@ -10,7 +10,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith('resume-studio-') && key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   )
 })
@@ -25,8 +25,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy))
+          if (response.ok) {
+            const copy = response.clone()
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy)))
+          }
           return response
         })
         .catch(() => caches.match('/index.html')),
@@ -34,14 +36,16 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  if (url.pathname.startsWith('/assets/')) {
+  // Hashed local assets have identical bytes for fetch, preload and CSS
+  // requests even when a static server adds Vary: Origin.
+  if (url.pathname.startsWith('/assets/') || APP_SHELL.includes(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => {
+      caches.match(request, { ignoreVary: true, cacheName: CACHE_NAME }).then((cached) => {
         if (cached) return cached
         return fetch(request).then((response) => {
-          if (response.ok) {
+          if (response.ok && !response.headers.get('content-type')?.includes('text/html')) {
             const copy = response.clone()
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)))
           }
           return response
         })

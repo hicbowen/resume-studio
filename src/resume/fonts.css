@@ -1,0 +1,19 @@
+@import '@fontsource-variable/noto-sans-sc/index.css';
+@import '@fontsource-variable/noto-serif-sc/index.css';
+@import '@fontsource-variable/inter/index.css';
+
+:root {
+  --font-system: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-system-serif: Georgia, 'Songti SC', SimSun, serif;
+  --font-sans: 'Noto Sans SC Variable', var(--font-system);
+  --font-serif: 'Noto Serif SC Variable', var(--font-system-serif);
+  --font-modern: 'Inter Variable', var(--font-sans);
+}
+
+/* Preserve pre-Web-Font typography, including the original numbered badges. */
+.resume-page[data-font='system'] {
+  --resume-marker-font: Arial, sans-serif;
+}
+.resume-page[data-font='system']:is([data-template-id='editorial'], [data-template-id='academic']) {
+  --resume-heading-font: var(--font-system-serif);
+}

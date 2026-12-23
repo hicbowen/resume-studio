@@ -1,5 +1,13 @@
 export type CoreResumeSection = 'summary' | 'experience' | 'projects' | 'education' | 'skills'
 export type ResumeTypographyScale = 1 | 2 | 3 | 4 | 5
+export const resumeFonts = {
+  theme: '跟随主题',
+  sans: '思源黑体',
+  serif: '思源宋体',
+  modern: '现代混排',
+  system: '系统默认',
+} as const
+export type ResumeFontFamily = keyof typeof resumeFonts
 export const resumeDensities = ['compact', 'normal', 'relaxed'] as const
 export type ResumeDensity = (typeof resumeDensities)[number]
 export const resumeTemplateIds = [
@@ -105,6 +113,7 @@ export type ResumeData = {
   visibility: Record<string, boolean>
   sectionOrder: string[]
   typographyScale: ResumeTypographyScale
+  fontFamily: ResumeFontFamily
   density: ResumeDensity
   accentColor: string
   templateId: ResumeTemplateId
@@ -178,6 +187,7 @@ export function createBlankResume(): ResumeData {
     },
     sectionOrder: [...resumeSectionOrder],
     typographyScale: 3,
+    fontFamily: 'theme',
     density: 'normal',
     accentColor: '',
     templateId: 'classic',

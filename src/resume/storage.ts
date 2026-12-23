@@ -3,6 +3,8 @@ import {
   createId,
   optionalResumeModuleCatalog,
   resumeDensities,
+  resumeFonts,
+  type ResumeFontFamily,
   resumeSectionOrder,
   resumeTemplateIds,
   type EducationItem,
@@ -277,6 +279,11 @@ export function normalizeResumeData(value: unknown): ResumeData {
   const typographyScale: ResumeTypographyScale = savedTypographyScale === 1 || savedTypographyScale === 2 || savedTypographyScale === 3 || savedTypographyScale === 4 || savedTypographyScale === 5
     ? savedTypographyScale
     : defaults.typographyScale
+  // A missing key denotes a document created before font selection existed.
+  const savedFont = candidate.fontFamily
+  const fontFamily = savedFont === undefined ? 'system'
+    : typeof savedFont === 'string' && Object.hasOwn(resumeFonts, savedFont)
+      ? savedFont as ResumeFontFamily : defaults.fontFamily
   const savedDensity = candidate.density
   const density: ResumeDensity = typeof savedDensity === 'string' && resumeDensities.includes(savedDensity as ResumeDensity)
     ? savedDensity as ResumeDensity
@@ -318,6 +325,7 @@ export function normalizeResumeData(value: unknown): ResumeData {
     visibility,
     sectionOrder: [...savedOrder, ...resumeSectionOrder.filter((section) => !savedOrder.includes(section))],
     typographyScale,
+    fontFamily,
     density,
     accentColor,
     templateId,

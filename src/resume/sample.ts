@@ -76,6 +76,7 @@ export const sampleResume: ResumeData = {
   },
   sectionOrder: [...resumeSectionOrder],
   typographyScale: 3,
+  fontFamily: 'theme',
   density: 'normal',
   accentColor: '',
   templateId: 'classic',

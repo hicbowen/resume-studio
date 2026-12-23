@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildAiOptimizationPrompt, parseAiOptimizationResult } from '../src/resume/ai.ts'
-import { createBlankResume, hasEntryContent, hasResumeContent, resumeTemplateIds } from '../src/resume/model.ts'
+import { createBlankResume, hasEntryContent, hasResumeContent, resumeFonts, resumeTemplateIds } from '../src/resume/model.ts'
 import { resumeTemplatePresets, readableAccent, themeCategories } from '../src/resume/templates.ts'
 import { columnFor, combineColumns, isShortSection, paginateMeasuredBlocks, pairAdjacent } from '../src/resume/pagination.ts'
 import { sampleResume } from '../src/resume/sample.ts'
@@ -53,6 +53,20 @@ test('normalizeResumeData safely normalizes malformed entry fields and invalid v
   assert.equal(normalized.templateId, 'classic')
 })
 
+test('new documents follow the theme and old JSON retains system typography', () => {
+  assert.equal(createBlankResume().fontFamily, 'theme')
+  assert.equal(sampleResume.fontFamily, 'theme')
+  const old = JSON.parse(JSON.stringify({ ...sampleResume, fontFamily: undefined }))
+  assert.equal(parseResumeImport(JSON.stringify(old), '历史简历').data.fontFamily, 'system')
+  for (const fontFamily of [null, 'unknown', '__proto__', 'constructor', 1]) {
+    assert.equal(normalizeResumeData({ ...old, fontFamily }).fontFamily, 'theme')
+  }
+  for (const fontFamily of Object.keys(resumeFonts)) {
+    const data = normalizeResumeData({ ...old, fontFamily })
+    assert.equal(parseResumeImport(serializeResumeDocument({ name: '字体', data }), '').data.fontFamily, fontFamily)
+  }
+})
+
 test('normalizeResumeData accepts valid density and hex accentColor', () => {
   const normalized = normalizeResumeData({
     ...sampleResume,
@@ -75,7 +89,7 @@ test('serializeResumeDocument and parseResumeImport round-trip cleanly', () => {
 
 test('serializeWorkspaceBackup and parseAnyResumeImport distinguish single vs full workspace backups', () => {
   const doc1 = { id: 'doc-1', name: '简历 A', updatedAt: '2026-12-20T10:00:00.000Z', data: sampleResume }
-  const doc2 = { id: 'doc-2', name: '简历 B', updatedAt: '2026-12-22T10:00:00.000Z', data: { ...sampleResume, templateId: 'editorial' as const } }
+  const doc2 = { id: 'doc-2', name: '简历 B', updatedAt: '2026-12-22T10:00:00.000Z', data: { ...sampleResume, templateId: 'editorial' as const, fontFamily: 'modern' as const } }
   const backupJson = serializeWorkspaceBackup({ documents: [doc1, doc2], activeId: 'doc-2' })
 
   const parsedBackup = parseAnyResumeImport(backupJson)
@@ -85,6 +99,7 @@ test('serializeWorkspaceBackup and parseAnyResumeImport distinguish single vs fu
     assert.equal(parsedBackup.activeIndex, 1)
     assert.equal(parsedBackup.documents[0].name, '简历 A')
     assert.equal(parsedBackup.documents[1].data.templateId, 'editorial')
+    assert.equal(parsedBackup.documents[1].data.fontFamily, 'modern')
   }
 
   const singleJson = serializeResumeDocument({ name: '单份简历', data: sampleResume })
@@ -160,6 +175,7 @@ test('AI prompt strips PII and layout noise, wraps XML boundaries, and includes 
   const sourceData = {
     ...sampleResume,
     density: 'compact' as const,
+    fontFamily: 'serif' as const,
     accentColor: '#24745e',
     templateId: 'data-impact' as const,
   }
@@ -190,6 +206,7 @@ test('parseAiOptimizationResult extracts JSON from conversational prose, tolerat
   const sourceData = {
     ...sampleResume,
     density: 'compact' as const,
+    fontFamily: 'serif' as const,
     accentColor: '#24745e',
     templateId: 'data-impact' as const,
   }
@@ -235,6 +252,7 @@ test('parseAiOptimizationResult extracts JSON from conversational prose, tolerat
   assert.equal(review.data.profile.headline, '高级前端工程师')
   assert.equal(review.data.projects[0].link, '')
   assert.equal(review.data.density, 'compact')
+  assert.equal(review.data.fontFamily, 'serif')
   assert.equal(review.data.accentColor, '#24745e')
   assert.equal(review.data.templateId, 'data-impact')
   assert.deepEqual(review.changeSummary, ['个人简介：围绕岗位职责提炼核心经验'])
@@ -261,6 +279,17 @@ test('paginateMeasuredBlocks splits across pages and breaks oversized blocks int
     ['exp-1::part::1', 'exp-1::part::2'],
     ['skills'],
   ])
+})
+
+test('theme defaults keep serif and mixed headings separate from body text', () => {
+  const modernBodies = ['blue-dotted', 'swiss-grid', 'data-impact', 'ink-sidebar', 'engineering', 'studio', 'urban']
+  const serifBodies = ['editorial', 'academic']
+  const serifTitles = ['emerald-line', 'executive-signature', 'sand-sidebar', 'chronicle']
+  const modernTitles = ['navy-ribbon', 'ledger']
+  for (const { id, bodyFont = 'sans', headingFont = bodyFont } of resumeTemplatePresets) {
+    assert.equal(bodyFont, modernBodies.includes(id) ? 'modern' : serifBodies.includes(id) ? 'serif' : 'sans', id)
+    assert.equal(headingFont, serifTitles.includes(id) ? 'serif' : modernTitles.includes(id) ? 'modern' : bodyFont, id)
+  }
 })
 
 test('all 21 presets round-trip without changing content, order or visibility', () => {
